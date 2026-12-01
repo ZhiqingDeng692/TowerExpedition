@@ -62,3 +62,15 @@ A 的 fb817a8 公共头文件更新来自队友，不计为 AI 生成。C 本次
 - 更新 C 的接口、操作说明和资料链接。完整地图、RunState、奖励页面和正式战斗规则尚未实现。
 
 负责人应能解释：初始牌组来自 CharacterDefinition，冒险中的当前卡组来自 PlayerState.deck；打出一张手牌不能删除永久卡组中的卡牌；新战斗初始化与恢复同一场战斗存档是不同的入口语义。
+
+## 同日冒险流程原型
+
+- 新增 Classes/Adventure/RunState.h/.cpp：纯 C++ 冒险状态、路线校验、战斗结果保存及一次性奖励处理。
+- 新增 Classes/Adventure/DemoAdventure.h/.cpp：固定原创分支地图、临时遭遇与三选一卡池；最终节点复用普通敌人。
+- 修改 BattlePrototypeScene.h/.cpp：地图、奖励和临时胜负页，共用一份 RunState；战斗结束自动衔接奖励，重开清理旧请求和进度。
+- 修改 PrototypeBattleSession.h/.cpp：增加公共快照的值副本出口及敌人类型展示数据；按敌人类型匹配已有美术。
+- 修改 HelloWorldScene.cpp：原型入口名称改为 C Prototype: Adventure。
+- 新增 Tests/Adventure/AdventureRunTests.cpp：实际运行演示战斗，检查两条完整路线、奖励延续、跳过、旧奖励、失败和重开。
+- 增加冒险流程说明并更新原有操作和接入文档。没有修改公共头文件、正式 A/B 规则或 D 的入口协议。
+
+负责人应能解释 RunState 与单场 BattleState 的生命期差异、奖励 ID 为什么包含本局编号、阶段校验如何避免跳关与重复领奖，以及页面切换为什么共用一份进度。

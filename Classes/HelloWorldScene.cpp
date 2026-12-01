@@ -117,7 +117,7 @@ bool HelloWorld::init()
     }
 
     // Temporary C-module entry. Keep the original sample as the default scene.
-    auto prototypeLabel = Label::createWithTTF("C Prototype: Battle UI", "fonts/arial.ttf", 20);
+    auto prototypeLabel = Label::createWithTTF("C Prototype: Adventure", "fonts/arial.ttf", 20);
     auto prototypeItem = MenuItemLabel::create(prototypeLabel, [](Ref*) {
         Director::getInstance()->replaceScene(BattlePrototypeScene::create());
     });

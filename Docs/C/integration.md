@@ -13,7 +13,7 @@ auto playersForNextBattle = controller.getState().getPlayers(); // auto 取得�
 controller.startBattle(nextBattleConfig, playersForNextBattle);
 ```
 
-上面展示的是传参入口，尚未实现地图、RunState 或奖励页面。正式游戏中 C 保存跨战斗进度，A 在 startBattle 中按规则初始化临时状态。C 的演示控制器采用明确的测试规则：保留 playerId、characterId、hp、maxHp、maxEnergy、deck 和 relics，护盾及中毒清零、能量恢复上限、弃牌与消耗区域清空；忽略上一场手牌和牌堆，按当前 deck 重新生成整副演示手牌。此规则只用于原型，不能当成 A 的正式规则或存档恢复机制。
+上面展示的是传参入口。C 已通过 [RunState、地图与奖励页](adventure.md) 保存跨战斗进度，A 在 startBattle 中按规则初始化临时状态。C 的演示控制器采用明确的测试规则：保留 playerId、characterId、hp、maxHp、maxEnergy、deck 和 relics，护盾及中毒清零、能量恢复上限、弃牌与消耗区域清空；忽略上一场手牌和牌堆，按当前 deck 重新生成整副演示手牌。此规则只用于原型，不能当成 A 的正式规则或存档恢复机制。
 
 PlayerConfig 只保存玩家 ID、角色选择和初始遗物；角色固定初始牌组来自 CharacterDefinition。createDemoPlayerStates 在演示开始时按此方式创建 PlayerState。此后控制器和展示适配器都只读取当前 PlayerState 中的角色、deck 和 relics，不再单独绑定一份初始 PlayerConfig，避免奖励后的卡组和遗物被覆盖。
 

@@ -45,6 +45,7 @@ BattlePresentationSession::BattlePresentationSession(std::unique_ptr<IBattleCont
 }
 
 const BattleViewState& BattlePresentationSession::state() const { return state_; }
+BattleState BattlePresentationSession::snapshot() const { return controller_->getState(); }
 
 void BattlePresentationSession::refresh() {
     // Copy into owned display data; public snapshot references may expire after any action.
@@ -110,6 +111,7 @@ void BattlePresentationSession::refresh() {
     for (const auto& enemy : snapshot.getEnemies()) {
         EnemyViewData view;
         view.id = enemy.getEnemyId();
+        view.typeId = enemy.getEnemyTypeId();
         view.name = view.id;
         const auto* definition = content_->findEnemy(enemy.getEnemyTypeId());
         if (definition) view.name = definition->getName();

@@ -24,6 +24,7 @@ struct CardViewData {
 
 struct EnemyViewData {
     EnemyId id;
+    EnemyTypeId typeId;
     std::string name;
     std::string intent;
     int hp = 0;
@@ -72,6 +73,7 @@ class IBattlePresentationSession {
 public:
     virtual ~IBattlePresentationSession() = default;
     virtual const BattleViewState& state() const = 0;
+    virtual BattleState snapshot() const = 0;
     virtual ActionFeedback submit(const BattleAction& action) = 0;
     virtual void reset() = 0;
 };
@@ -82,6 +84,7 @@ public:
         std::shared_ptr<const IBattleContentProvider> content, const BattleConfig& config,
         const std::vector<PlayerState>& initialPlayers, const PlayerId& localPlayerId);
     const BattleViewState& state() const override;
+    BattleState snapshot() const override;
     ActionFeedback submit(const BattleAction& action) override;
     void reset() override;
 
