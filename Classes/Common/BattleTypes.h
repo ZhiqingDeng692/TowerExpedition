@@ -73,11 +73,11 @@ public:
         TargetType type = TargetType::None,
         const std::string& id = ""
     )
-        : type(type), id(id)
+		: type(type), id(id) //成员初始化列表
     {
     }
 
-    // 获取目标类型
+	// 获取目标类型 供外部使用
     TargetType getType() const
     {
         return type;
