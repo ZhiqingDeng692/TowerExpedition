@@ -13,8 +13,10 @@ public:
     PlayerId receivedPlayer;
     CardInstanceId receivedCard = 0;
     TargetRef receivedTarget;
+    std::vector<PlayerState> receivedInitialPlayers;
     static CardInstanceId largeId() { return (CardInstanceId(1) << 55) + 9; }
-    ActionResult startBattle(const BattleConfig&) override {
+    ActionResult startBattle(const BattleConfig&, const std::vector<PlayerState>& players) override {
+        receivedInitialPlayers = players;
         snapshot_ = makeState(41, 7, true, true);
         return ActionResult::Success("fixture ready");
     }
@@ -30,6 +32,7 @@ public:
         return ActionResult::Failure(ActionError::NotYourTurn, "not-your-turn");
     }
     const BattleState& getState() const override { return snapshot_; }
+    const std::vector<PlayerState>& getPlayerStates() const override { return snapshot_.getPlayers(); }
     bool isFinished() const override { return false; }
 
 private:
@@ -53,7 +56,9 @@ void checkAdapterBoundary() {
     auto content = createDemoContentProvider();
     auto recording = new RecordingController();
     BattlePresentationSession adapter(std::unique_ptr<IBattleController>(recording), content,
-                                     createDemoBattleConfig(), "player-one");
+                                     createDemoBattleConfig(), createDemoPlayerStates(), createDemoPlayerConfigs(), "player-one");
+    assert(recording->receivedInitialPlayers.size() == 1);
+    assert(recording->receivedInitialPlayers.front().getHp() == 62);
     const auto initial = adapter.state();
     assert(initial.hp == 41 && initial.maxHp == 93 && initial.poison == 3);
     assert(initial.energy == 7 && initial.maxEnergy == 9 && initial.localTurn);
@@ -122,14 +127,36 @@ void expectUnchanged(const BattleViewState& before, const BattleViewState& after
 int main() {
     checkAdapterBoundary();
     auto content = createDemoContentProvider();
-    DemoBattleController fixture(content);
+    DemoBattleController fixture(content, createDemoPlayerConfigs());
     IBattleController& publicController = fixture;
     assert(publicController.playCard("player-one", 123, TargetRef()).getError() == ActionError::BattleNotStarted);
-    assert(publicController.startBattle(createDemoBattleConfig()).isSuccess());
+    assert(publicController.startBattle(createDemoBattleConfig(), createDemoPlayerStates()).isSuccess());
     const auto instance = publicController.getState().getPlayers()[0].getHand()[0].getInstanceId();
     assert(publicController.playCard("player-one", instance, TargetRef(TargetType::Player, "enemy-slime-a")).getError()
         == ActionError::InvalidTarget);
     assert(publicController.getState().getPlayers()[0].getEnergy() == 3);
+
+    // A battle's output states can now initialize the next battle without losing HP.
+    assert(publicController.endTurn("player-one").isSuccess());
+    const auto carriedPlayers = publicController.getPlayerStates();
+    assert(carriedPlayers.front().getHp() == 59);
+    assert(publicController.startBattle(createDemoBattleConfig(), carriedPlayers).isSuccess());
+    assert(publicController.getPlayerStates().front().getHp() == 59);
+    assert(carriedPlayers.front().getHp() == 59);  // Caller owns an independent copy.
+    const auto beforeInvalidStart = publicController.getPlayerStates();
+    assert(!publicController.startBattle(createDemoBattleConfig(), {}).isSuccess());
+    assert(publicController.getPlayerStates().front().getHp() == beforeInvalidStart.front().getHp());
+
+    const std::vector<PlayerState> supplied = {PlayerState("player-one", 42, 95, 4, 2, 1, 5,
+        {CardInstanceState((CardInstanceId(1) << 50), "guard")}, 9, 3, 2)};
+    assert(publicController.startBattle(createDemoBattleConfig(), supplied).isSuccess());
+    assert(publicController.getPlayerStates().front().getHp() == 42);
+    assert(publicController.getPlayerStates().front().getMaxHp() == 95);
+    assert(publicController.getPlayerStates().front().getPoison() == 2);
+    assert(publicController.getPlayerStates().front().getMaxEnergy() == 5);
+    assert(publicController.getPlayerStates().front().getHand()[0].getInstanceId() == (CardInstanceId(1) << 50));
+    assert(publicController.endTurn("player-one").isSuccess());
+    assert(publicController.getPlayerStates().front().getHand()[0].getInstanceId() > (CardInstanceId(1) << 50));
 
     auto session = createDemoBattleSession();
     auto& demo = *session;

@@ -1,6 +1,23 @@
 # C 部分公共接口接入
 
-更新日期：2026 年 12 月 1 日。feature/adventure 已合入 develop 的公共接口提交 61c5374，C 的临时战斗原型已通过公共控制器提交操作并读取状态。公共头文件保持队友版本。
+更新日期：2026 年 12 月 1 日。feature/adventure 已合入 develop 的公共接口更新 fb817a8，C 的临时战斗原型已适配 startBattle(config, players) 和 getPlayerStates()。公共头文件保持队友版本。
+
+## 玩家状态传递的最新约定
+
+startBattle 接收 BattleConfig 和 std::vector<PlayerState> 两个参数。BattleConfig 现在只包含敌人配置和随机种子；玩家当前生命等状态单独传入。getPlayerStates 返回只读的玩家状态列表。
+
+上一场结束后，调用方复制玩家状态，保存或整理本局进度，再把下一场所需状态传入 startBattle。不要把 getter 返回的引用长期保留到下一次开战之后。
+
+```cpp
+auto playersForNextBattle = controller.getPlayerStates(); // auto 取得副本
+controller.startBattle(nextBattleConfig, playersForNextBattle);
+```
+
+上面展示的是传参入口。护盾、中毒、能量、手牌等临时数据如何在新战斗初始化，需要按 A 的正式战斗规则处理，不能把直接复制全部字段当成最终游戏规则。C 的演示控制器保留传入值，输入手牌为空时按原演示牌组生成手牌。
+
+PlayerConfig 类仍然存在，但不再被 BattleConfig 包含。C 的演示代码将角色、永久牌组和遗物关联单独传给临时控制器及展示适配器。这只是演示内部绑定；A/B 的正式内容关联入口仍待共同确定。
+
+Docs/PublicInterfaces.md 本次尚未随三个头文件更新，里面的单参数 startBattle 和 BattleConfig.players 描述是旧版本，当前以 fb817a8 的头文件为准。
 
 ## 当前调用关系
 
@@ -31,7 +48,7 @@ Scene 保留布局、拖拽、点击、分页、等待及回手动画。BattlePr
 
 ## 仍需全组确认的边界
 
-1. PlayerConfig 没有当前生命字段。演示控制器仍使用固定的初始生命，不能据此实现冒险中的生命延续。
+1. 当前血量入口已解决：使用 startBattle(config, players) 传入 PlayerState；新战斗的临时状态清理与角色/永久牌组/遗物关联入口仍需 A/B/C 确认。
 2. BattleEvents 定义了事件，但 IBattleController 没有事件查询或订阅函数。当前只记录成功操作的 ActionResult 文本，不声称是完整效果日志。
 3. 卡牌实例没有动态费用字段；当前费用从 CardDefinition 读取。折扣、升级等需要另行约定。
 4. TargetType::Player 没区分自己与队友。单玩家演示把玩家目标限定为自己；正式联机前确认合法目标查询方式。
@@ -41,7 +58,7 @@ Scene 保留布局、拖拽、点击、分页、等待及回手动画。BattlePr
 
 ## 接入 A 和 B 的实现
 
-用 A 的 IBattleController 实现和 B 的 IBattleContentProvider 实现创建 BattlePresentationSession，并传入实际 BattleConfig 和本地 PlayerId。两者的拥有关系通过 unique_ptr 和 shared_ptr 表达。
+用 A 的 IBattleController 实现和 B 的 IBattleContentProvider 实现创建 BattlePresentationSession，并传入实际 BattleConfig、初始玩家状态、独立的玩家内容关联配置和本地 PlayerId。两者的拥有关系通过 unique_ptr 和 shared_ptr 表达。
 
 同步操作成功后重新读取公共状态。D 的异步消息与状态推送需要扩展适配器的刷新触发方式，不能直接复用演示定时器作为网络同步。公共接口讨论稿调整时，集中修改此适配层及对应测试。
 
@@ -51,6 +68,7 @@ Scene 保留布局、拖拽、点击、分页、等待及回手动画。BattlePr
 - 独立 C++ 检查通过：公共控制器错误码、非法操作不消耗资源、旧指令、重复实例、护盾、重置、胜负。
 - 注入另一套控制器检查通过：首个玩家不是本地玩家、64 位大 ID、不同能量上限、敌人顺序变化、内容缺失、状态替换及失败反馈。
 - 窗口操作检查通过：攻击拖到敌人、防御拖到自己、能量不足回手、结束回合和重置。
+- fb817a8 适配检查通过：第一场剩余 59 生命作为第二场输入后仍为 59；显式输入 42 生命、不同生命/能量上限、护盾、中毒、手牌与牌堆计数能正确读取；无效开战不覆盖原状态。
 
 在 Visual Studio 的开发者命令行，仓库根目录可运行下列独立检查，无需链接 Cocos：
 

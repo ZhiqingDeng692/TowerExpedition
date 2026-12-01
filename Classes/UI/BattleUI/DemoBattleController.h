@@ -11,12 +11,15 @@ namespace prototype {
 // C-local deterministic fixture, not A's BattleEngine.
 class DemoBattleController final : public IBattleController {
 public:
-    explicit DemoBattleController(std::shared_ptr<const IBattleContentProvider> content);
-    ActionResult startBattle(const BattleConfig& config) override;
+    DemoBattleController(std::shared_ptr<const IBattleContentProvider> content,
+                         const std::vector<PlayerConfig>& playerConfigs);
+    ActionResult startBattle(const BattleConfig& config,
+                            const std::vector<PlayerState>& players) override;
     ActionResult playCard(const PlayerId& playerId, CardInstanceId cardId,
                           const TargetRef& target) override;
     ActionResult endTurn(const PlayerId& playerId) override;
     const BattleState& getState() const override;
+    const std::vector<PlayerState>& getPlayerStates() const override;
     bool isFinished() const override;
 
 private:
@@ -32,6 +35,7 @@ private:
     void publish();
     ActionResult validatePlayer(const PlayerId& id) const;
     std::shared_ptr<const IBattleContentProvider> content_;
+    std::vector<PlayerConfig> playerConfigs_;
     BattleState snapshot_{0, "", BattlePhase::NotStarted, {}, {}, BattleResultType::None};
     PlayerId playerId_;
     int hp_ = 0;
@@ -39,6 +43,9 @@ private:
     int energy_ = 0;
     int maxEnergy_ = 0;
     int shield_ = 0;
+    int poison_ = 0;
+    int drawCount_ = 0;
+    int exhaustCount_ = 0;
     int discard_ = 0;
     int round_ = 0;
     CardInstanceId nextId_ = (CardInstanceId(1) << 40);
@@ -51,6 +58,8 @@ private:
 
 std::shared_ptr<const IBattleContentProvider> createDemoContentProvider();
 BattleConfig createDemoBattleConfig();
+std::vector<PlayerConfig> createDemoPlayerConfigs();
+std::vector<PlayerState> createDemoPlayerStates();
 
 }  // namespace prototype
 }  // namespace tower

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <map>
+#include <limits>
 #include <set>
 
 namespace tower {
@@ -49,19 +50,36 @@ std::shared_ptr<const IBattleContentProvider> createDemoContentProvider() {
 }
 
 BattleConfig createDemoBattleConfig() {
-    return BattleConfig({PlayerConfig("player-one", "warrior",
-        {"strike", "guard", "heavy", "charged", "strike", "guard", "tactical", "strike"}, {"badge", "ring"})},
-        {EnemyConfig("enemy-slime-a", "slime"), EnemyConfig("enemy-goblin-b", "goblin")}, 42);
+    return BattleConfig({EnemyConfig("enemy-slime-a", "slime"), EnemyConfig("enemy-goblin-b", "goblin")}, 42);
 }
 
-DemoBattleController::DemoBattleController(std::shared_ptr<const IBattleContentProvider> content)
-    : content_(std::move(content)) {}
+std::vector<PlayerConfig> createDemoPlayerConfigs() {
+    return {PlayerConfig("player-one", "warrior",
+        {"strike", "guard", "heavy", "charged", "strike", "guard", "tactical", "strike"}, {"badge", "ring"})};
+}
 
-ActionResult DemoBattleController::startBattle(const BattleConfig& config) {
-    if (!content_ || config.getPlayers().size() != 1 || config.getEnemies().empty()) {
+std::vector<PlayerState> createDemoPlayerStates() {
+    return {PlayerState("player-one", 62, 80, 5, 0, 3, 3, {}, 5, 0, 0)};
+}
+
+DemoBattleController::DemoBattleController(std::shared_ptr<const IBattleContentProvider> content,
+    const std::vector<PlayerConfig>& playerConfigs)
+    : content_(std::move(content)), playerConfigs_(playerConfigs) {}
+
+ActionResult DemoBattleController::startBattle(const BattleConfig& config, const std::vector<PlayerState>& players) {
+    if (!content_ || players.size() != 1 || config.getEnemies().empty()) {
         return ActionResult::Failure(ActionError::InvalidPlayer, u8"演示控制器需要一个玩家和至少一个敌人。");
     }
-    const auto& player = config.getPlayers().front();
+    const auto& incoming = players.front();
+    const auto metadata = std::find_if(playerConfigs_.begin(), playerConfigs_.end(),
+        [&incoming](const PlayerConfig& value) { return value.getPlayerId() == incoming.getPlayerId(); });
+    if (metadata == playerConfigs_.end() || incoming.getMaxHp() <= 0 || incoming.getHp() <= 0 ||
+        incoming.getHp() > incoming.getMaxHp() || incoming.getMaxEnergy() < 0 || incoming.getEnergy() < 0 ||
+        incoming.getEnergy() > incoming.getMaxEnergy() || incoming.getShield() < 0 || incoming.getPoison() < 0 ||
+        incoming.getDrawPileCount() < 0 || incoming.getDiscardPileCount() < 0 || incoming.getExhaustPileCount() < 0) {
+        return ActionResult::Failure(ActionError::InvalidPlayer, u8"传入的玩家状态或演示内容关联无效。");
+    }
+    const auto& player = *metadata;
     const auto* character = content_->findCharacter(player.getCharacterId());
     if (player.getPlayerId().empty() || !character || player.getStartingDeck().empty()) {
         return ActionResult::Failure(ActionError::InvalidPlayer, u8"演示玩家或角色配置不完整。");
@@ -69,6 +87,15 @@ ActionResult DemoBattleController::startBattle(const BattleConfig& config) {
     for (const auto& id : player.getStartingDeck()) {
         const auto* card = content_->findCard(id);
         if (!card || card->getCost() < 0) return ActionResult::Failure(ActionError::CardNotFound, u8"演示卡牌配置无效。");
+    }
+    std::set<CardInstanceId> instanceIds;
+    CardInstanceId nextId = nextId_;
+    for (const auto& instance : incoming.getHand()) {
+        if (!content_->findCard(instance.getCardId()) || instance.getInstanceId() == std::numeric_limits<CardInstanceId>::max() ||
+            !instanceIds.insert(instance.getInstanceId()).second) {
+            return ActionResult::Failure(ActionError::CardNotFound, u8"传入手牌的定义或实例 ID 无效。");
+        }
+        nextId = std::max(nextId, instance.getInstanceId() + 1);
     }
     std::vector<DemoEnemy> enemies;
     std::set<EnemyId> ids;
@@ -86,18 +113,24 @@ ActionResult DemoBattleController::startBattle(const BattleConfig& config) {
         enemies.push_back(enemy);
     }
     playerId_ = player.getPlayerId();
-    maxHp_ = character->getMaxHp();
-    hp_ = std::min(62, maxHp_);  // Fixture HP; public config has no current-HP input yet.
-    maxEnergy_ = character->getMaxEnergy();
-    energy_ = maxEnergy_;
-    shield_ = 5;
-    discard_ = 0;
+    maxHp_ = incoming.getMaxHp();
+    hp_ = incoming.getHp();
+    maxEnergy_ = incoming.getMaxEnergy();
+    energy_ = incoming.getEnergy();
+    shield_ = incoming.getShield();
+    poison_ = incoming.getPoison();
+    drawCount_ = incoming.getDrawPileCount();
+    discard_ = incoming.getDiscardPileCount();
+    exhaustCount_ = incoming.getExhaustPileCount();
     round_ = 1;
     phase_ = BattlePhase::PlayerTurn;
     result_ = BattleResultType::None;
     deck_ = player.getStartingDeck();
     enemies_ = std::move(enemies);
-    dealDemoHand();
+    hand_ = incoming.getHand();
+    nextId_ = nextId;
+    // An empty input hand starts the existing display fixture, not a real deck system.
+    if (hand_.empty()) dealDemoHand();
     publish();
     return ActionResult::Success(u8"演示开始：通过公共战斗接口操作。");
 }
@@ -109,7 +142,8 @@ void DemoBattleController::dealDemoHand() {
 
 void DemoBattleController::publish() {
     std::vector<PlayerState> players;
-    players.emplace_back(playerId_, hp_, maxHp_, shield_, 0, energy_, maxEnergy_, hand_, 5, discard_, 0);
+    players.emplace_back(playerId_, hp_, maxHp_, shield_, poison_, energy_, maxEnergy_, hand_,
+                         drawCount_, discard_, exhaustCount_);
     std::vector<EnemyState> enemies;
     for (const auto& enemy : enemies_) {
         enemies.emplace_back(enemy.id, enemy.hp, enemy.maxHp, enemy.shield, enemy.poison, enemy.intent);
@@ -206,6 +240,7 @@ ActionResult DemoBattleController::endTurn(const PlayerId& playerId) {
 }
 
 const BattleState& DemoBattleController::getState() const { return snapshot_; }
+const std::vector<PlayerState>& DemoBattleController::getPlayerStates() const { return snapshot_.getPlayers(); }
 bool DemoBattleController::isFinished() const { return phase_ == BattlePhase::Finished; }
 
 }  // namespace prototype

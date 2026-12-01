@@ -46,3 +46,9 @@
 - 新增 Tools/prepare-local-art.py：从作者免费入口获取素材，并只安装明确选用的文件及许可；本机缓存安装已验证。
 - 外部美术由 Cup Nooble 和 Faultbox 制作，不计作 AI 生成；代码仅按原始图集取帧，没有修改原始像素。
 - 原始图片及许可在 Resources/LocalPreview，当前被 .gitignore 排除，没有推送。
+
+## 同日玩家状态接口更新
+
+A 的 fb817a8 公共头文件更新来自队友，不计为 AI 生成。C 本次适配 DemoBattleController.h/.cpp、PrototypeBattleSession.h/.cpp 和对应测试：接收 PlayerState 列表、实现 getPlayerStates、将 PlayerConfig 内容关联从 BattleConfig 中分离，并验证跨战斗的当前生命传递。
+
+新增验证包含 59 生命连续两场保留、42 生命显式初始化、手牌实例大 ID 后续生成不重复、错误输入不覆盖旧状态。正式 A 引擎的临时状态重置和永久牌组绑定方案仍需联调，未由演示控制器代替约定。

@@ -80,6 +80,7 @@ class BattlePresentationSession final : public IBattlePresentationSession {
 public:
     BattlePresentationSession(std::unique_ptr<IBattleController> controller,
         std::shared_ptr<const IBattleContentProvider> content, const BattleConfig& config,
+        const std::vector<PlayerState>& initialPlayers, const std::vector<PlayerConfig>& playerConfigs,
         const PlayerId& localPlayerId);
     const BattleViewState& state() const override;
     ActionFeedback submit(const BattleAction& action) override;
@@ -91,6 +92,8 @@ private:
     std::unique_ptr<IBattleController> controller_;
     std::shared_ptr<const IBattleContentProvider> content_;
     BattleConfig config_;
+    std::vector<PlayerState> initialPlayers_;
+    std::vector<PlayerConfig> playerConfigs_;
     PlayerId localPlayerId_;
     BattleViewState state_;
 };

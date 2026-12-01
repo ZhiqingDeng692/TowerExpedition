@@ -2,6 +2,8 @@
 
 本文保留 C 提出的语义需求，供 A/B/C/D 对齐职责。2026 年 12 月 1 日已合入团队的公共接口讨论稿；已实现的对接及尚缺字段见 [公共接口接入记录](integration.md)，具体类型以 [团队公共接口说明](../PublicInterfaces.md)和 Classes/Common 为准。
 
+同日 fb817a8 更新已接入：startBattle 现在单独接收玩家状态列表，并新增 getPlayerStates。当前血量已有传参入口；PublicInterfaces.md 中相关旧说明尚未更新，以头文件和接入记录为准。
+
 ## 首次讨论先确认六件事
 
 | 问题 | 参与者 | 初版提案 |
