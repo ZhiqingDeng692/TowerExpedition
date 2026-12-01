@@ -1,0 +1,30 @@
+# C 部分 AI 使用记录
+
+日期：2026 年 11 月 30 日。负责成员：C 部分成员，姓名待填写。
+
+## 本次生成的代码
+
+| 文件 | 作用 |
+| --- | --- |
+| Classes/Scenes/BattlePrototypeScene.h | 原型场景声明 |
+| Classes/Scenes/BattlePrototypeScene.cpp | 场景布局、输入、显示刷新和演示等待 |
+| Classes/UI/BattleUI/PrototypeBattleSession.h | C 内部展示状态、操作和适配接口 |
+| Classes/UI/BattleUI/PrototypeBattleSession.cpp | 临时显示控制器，未实现正式课程战斗规则 |
+| Classes/HelloWorldScene.cpp | AI 增加原型入口；原有示例代码保留原版权声明 |
+| Tests/Adventure/PrototypeBattleSessionTests.cpp | 临时控制器的独立检查 |
+| Docs/C/render_wireframes.py | 页面草图生成工具 |
+
+相关对话：当前 Codex 项目聊天，包含需求研读、环境配置、C 部分准备和临时战斗原型。完整对话尚未导出为仓库文件；期末提交前由使用者保存并核对归档位置。
+
+## 负责人应能解释的内容
+
+- 为什么用卡牌实例 ID 选牌，而不保存临时数组下标。
+- 为什么先验证归属、能量和目标，之后才扣费和移除卡牌。
+- 为什么界面只读取状态，把演示规则放进独立适配器。
+- 等待时如何阻止重复提交，场景退出和重置怎样取消未执行请求。
+- Cocos 节点的生命周期与普通 C++ unique_ptr 的管理区别。
+- 本次临时控制器缺少哪些正式规则，接入 A/D 时哪些代码要替换。
+
+检查记录：Win32 Debug 编译通过；独立 C++ 检查通过；实际游戏窗口已查看，原型入口、中文和布局已确认。完整手动操作清单见 prototype.md，后续联调结果继续记录。
+
+同日扩展：BattlePrototypeScene.h/.cpp 增加拖拽卡牌、目标高亮、引导线、有效释放提交和无效释放回手；保留点击出牌。使用同一个临时适配器，不增加正式战斗规则。Win32 构建和已有控制器检查通过，实际窗口验证了攻击目标、自身目标、能量不足和错误目标的拖放结果，以及点击选牌。

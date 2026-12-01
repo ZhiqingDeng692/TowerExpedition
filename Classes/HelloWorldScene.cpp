@@ -23,6 +23,7 @@
  ****************************************************************************/
 
 #include "HelloWorldScene.h"
+#include "Scenes/BattlePrototypeScene.h"
 
 USING_NS_CC;
 
@@ -114,6 +115,16 @@ bool HelloWorld::init()
         // add the sprite as a child to this layer
         this->addChild(sprite, 0);
     }
+
+    // Temporary C-module entry. Keep the original sample as the default scene.
+    auto prototypeLabel = Label::createWithTTF("C Prototype: Battle UI", "fonts/arial.ttf", 20);
+    auto prototypeItem = MenuItemLabel::create(prototypeLabel, [](Ref*) {
+        Director::getInstance()->replaceScene(BattlePrototypeScene::create());
+    });
+    prototypeItem->setPosition(origin + Vec2(visibleSize.width / 2, 45));
+    auto prototypeMenu = Menu::create(prototypeItem, nullptr);
+    prototypeMenu->setPosition(Vec2::ZERO);
+    this->addChild(prototypeMenu, 2);
     return true;
 }
 
