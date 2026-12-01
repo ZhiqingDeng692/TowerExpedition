@@ -28,3 +28,13 @@
 检查记录：Win32 Debug 编译通过；独立 C++ 检查通过；实际游戏窗口已查看，原型入口、中文和布局已确认。完整手动操作清单见 prototype.md，后续联调结果继续记录。
 
 同日扩展：BattlePrototypeScene.h/.cpp 增加拖拽卡牌、目标高亮、引导线、有效释放提交和无效释放回手；保留点击出牌。使用同一个临时适配器，不增加正式战斗规则。Win32 构建和已有控制器检查通过，实际窗口验证了攻击目标、自身目标、能量不足和错误目标的拖放结果，以及点击选牌。
+
+## 2026 年 12 月 1 日公共接口迁移
+
+- 新增 Classes/UI/BattleUI/DemoBattleController.h/.cpp：演示实现 IBattleController 和 IBattleContentProvider。
+- 改写 PrototypeBattleSession.h/.cpp：复制公共状态并转发操作，演示规则移入独立控制器。
+- 修改 BattlePrototypeScene.h/.cpp：使用公共字符串 ID、64 位卡牌实例 ID 和 TargetRef；读取能量上限、角色与内容信息。
+- 扩展 Tests/Adventure/PrototypeBattleSessionTests.cpp：注入不同控制器检查映射、指令转发、状态生命期和缺失内容。
+- 相关对话仍为当前 Codex 聊天，提交前需要保留完整记录；未将队友的公共接口代码计作本次 AI 生成内容。
+
+负责人还应能解释 getState 返回引用为何不能跨操作保存，卡牌类型与实例 ID 的区别，以及本地 UI 修订号与联机快照版本的区别。

@@ -1,137 +1,164 @@
 ﻿#include "UI/BattleUI/PrototypeBattleSession.h"
+#include "UI/BattleUI/DemoBattleController.h"
 
-#include <algorithm>
+#include <stdexcept>
 
 namespace tower {
 namespace prototype {
 namespace {
+std::string effectText(const EffectDefinition& effect) {
+    switch (effect.getType()) {
+    case EffectType::Damage: return u8"造成伤害 " + std::to_string(effect.getValue());
+    case EffectType::GainShield: return u8"获得护盾 " + std::to_string(effect.getValue());
+    case EffectType::ApplyPoison: return u8"施加中毒 " + std::to_string(effect.getValue());
+    case EffectType::DrawCards: return u8"抽牌 " + std::to_string(effect.getValue());
+    case EffectType::GainEnergy: return u8"获得能量 " + std::to_string(effect.getValue());
+    case EffectType::Heal: return u8"恢复生命 " + std::to_string(effect.getValue());
+    }
+    return u8"未知效果";
+}
+
+std::string intentText(const EnemyIntent& intent) {
+    switch (intent.getType()) {
+    case EnemyActionType::Attack: return u8"攻击 " + std::to_string(intent.getValue());
+    case EnemyActionType::Defend: return u8"获得护盾 " + std::to_string(intent.getValue());
+    case EnemyActionType::ApplyPoison: return u8"施加中毒 " + std::to_string(intent.getValue());
+    }
+    return u8"未知意图";
+}
+
 ActionFeedback feedback(bool accepted, const std::string& message) {
-    ActionFeedback result;
-    result.accepted = accepted;
-    result.message = message;
-    return result;
+    ActionFeedback value;
+    value.accepted = accepted;
+    value.message = message;
+    return value;
 }
 }  // namespace
 
-DemoBattleSession::DemoBattleSession() { reset(); }
-
-const BattleViewState& DemoBattleSession::state() const { return state_; }
-
-void DemoBattleSession::reset() {
-    const int version = state_.version + 1;
-    state_ = BattleViewState();
-    state_.version = version;
-    EnemyViewData slime;
-    slime.id = 10;
-    slime.name = u8"史莱姆";
-    slime.intent = u8"攻击 8";
-    slime.hp = 22;
-    slime.maxHp = 30;
-    slime.poison = 2;
-    state_.enemies.push_back(slime);
-    EnemyViewData goblin;
-    goblin.id = 20;
-    goblin.name = u8"哥布林";
-    goblin.intent = u8"获得护盾 6";
-    goblin.hp = goblin.maxHp = 35;
-    state_.enemies.push_back(goblin);
-    dealDemoHand();
-    appendLog(u8"演示开始：请选择手牌。");
+BattlePresentationSession::BattlePresentationSession(std::unique_ptr<IBattleController> controller,
+    std::shared_ptr<const IBattleContentProvider> content, const BattleConfig& config,
+    const PlayerId& localPlayerId)
+    : controller_(std::move(controller)), content_(std::move(content)), config_(config), localPlayerId_(localPlayerId) {
+    if (!controller_ || !content_) throw std::invalid_argument("Battle adapter needs controller and content");
+    reset();
 }
 
-void DemoBattleSession::dealDemoHand() {
+const BattleViewState& BattlePresentationSession::state() const { return state_; }
+
+void BattlePresentationSession::refresh() {
+    // Copy into owned display data; public snapshot references may expire after any action.
+    const auto& snapshot = controller_->getState();
+    state_.localPlayerId = localPlayerId_;
+    state_.turn = snapshot.getRound();
+    state_.finished = snapshot.getPhase() == BattlePhase::Finished;
+    state_.victory = snapshot.getResult() == BattleResultType::Victory;
+    state_.localTurn = snapshot.getPhase() == BattlePhase::PlayerTurn && snapshot.getActivePlayerId() == localPlayerId_;
+    state_.hp = state_.maxHp = state_.shield = state_.poison = 0;
+    state_.energy = state_.maxEnergy = state_.drawCount = state_.discardCount = 0;
     state_.hand.clear();
-    const char* names[] = {u8"打击", u8"防御", u8"重击", u8"蓄力重击",
-                           u8"打击", u8"防御", u8"战术防御", u8"打击"};
-    const int costs[] = {1, 1, 2, 4, 1, 1, 1, 1};
-    const int values[] = {6, 5, 12, 24, 6, 5, 7, 6};
-    for (int i = 0; i < 8; ++i) {
-        CardViewData card;
-        card.instanceId = nextInstanceId_++;
-        card.name = names[i];
-        card.cost = costs[i];
-        card.demoValue = values[i];
-        card.target = (i == 1 || i == 5 || i == 6) ? TargetType::Self : TargetType::Enemy;
-        if (i == 6) {
-            card.description = u8"演示：获得 7 点护盾。长文本会在详情区换行；先选择，再点击右侧确认出牌。";
-        } else if (card.target == TargetType::Self) {
-            card.description = u8"演示：获得 5 点护盾。无需选择敌人，点击确认出牌。";
-        } else {
-            card.description = u8"演示：对一个敌人造成 " + std::to_string(card.demoValue) + u8" 点伤害。请选择敌人。";
+    state_.enemies.clear();
+    state_.playerName = localPlayerId_;
+    state_.relicNames.clear();
+    for (const auto& config : config_.getPlayers()) {
+        if (config.getPlayerId() != localPlayerId_) continue;
+        const auto* character = content_->findCharacter(config.getCharacterId());
+        if (character) state_.playerName = character->getName();
+        for (const auto& id : config.getRelicIds()) {
+            const auto* relic = content_->findRelic(id);
+            if (!state_.relicNames.empty()) state_.relicNames += " / ";
+            state_.relicNames += relic ? relic->getName() : id;
         }
-        state_.hand.push_back(card);
+    }
+    bool foundLocal = false;
+    for (const auto& player : snapshot.getPlayers()) {
+        if (player.getPlayerId() != localPlayerId_) continue;
+        foundLocal = true;
+        state_.hp = player.getHp();
+        state_.maxHp = player.getMaxHp();
+        state_.shield = player.getShield();
+        state_.poison = player.getPoison();
+        state_.energy = player.getEnergy();
+        state_.maxEnergy = player.getMaxEnergy();
+        state_.drawCount = player.getDrawPileCount();
+        state_.discardCount = player.getDiscardPileCount();
+        for (const auto& instance : player.getHand()) {
+            CardViewData view;
+            view.instanceId = instance.getInstanceId();
+            const auto* card = content_->findCard(instance.getCardId());
+            if (card) {
+                view.name = card->getName();
+                view.cost = card->getCost();
+                view.target = card->getTargetType();
+                for (const auto& effect : card->getEffects()) {
+                    if (!view.description.empty()) view.description += u8"；";
+                    view.description += effectText(effect);
+                }
+                if (!card->getEffects().empty()) {
+                    view.primaryValue = card->getEffects().front().getValue();
+                    view.shortEffect = effectText(card->getEffects().front());
+                } else {
+                    view.shortEffect = u8"无直接效果";
+                }
+            } else {
+                view.name = instance.getCardId();
+                view.description = u8"缺少卡牌定义，暂不可使用。";
+                view.available = false;
+                view.shortEffect = u8"缺少定义";
+            }
+            state_.hand.push_back(view);
+        }
+    }
+    if (!foundLocal || state_.hp <= 0) state_.localTurn = false;
+    for (const auto& enemy : snapshot.getEnemies()) {
+        EnemyViewData view;
+        view.id = enemy.getEnemyId();
+        view.name = view.id;
+        for (const auto& config : config_.getEnemies()) {
+            if (config.getEnemyId() != view.id) continue;
+            const auto* definition = content_->findEnemy(config.getEnemyTypeId());
+            if (definition) view.name = definition->getName();
+        }
+        view.hp = enemy.getHp();
+        view.maxHp = enemy.getMaxHp();
+        view.shield = enemy.getShield();
+        view.poison = enemy.getPoison();
+        view.intent = intentText(enemy.getIntent());
+        state_.enemies.push_back(view);
     }
 }
 
-void DemoBattleSession::appendLog(const std::string& message) {
+void BattlePresentationSession::reset() {
+    const auto result = controller_->startBattle(config_);
+    ++state_.version;  // Local UI revision, not a network snapshot version.
+    state_.log.clear();
+    refresh();
+    appendLog(result.getMessage());
+    if (!result.isSuccess()) state_.localTurn = false;
+}
+
+void BattlePresentationSession::appendLog(const std::string& message) {
     state_.log.push_back(message);
     if (state_.log.size() > 4) state_.log.erase(state_.log.begin());
 }
 
-ActionFeedback DemoBattleSession::submit(const BattleAction& action) {
+ActionFeedback BattlePresentationSession::submit(const BattleAction& action) {
     if (action.expectedVersion != state_.version) return feedback(false, u8"状态已更新，请重新选择。");
-    if (state_.finished) return feedback(false, u8"演示战斗已结束，请重置或返回。");
-    if (action.playerId != state_.localPlayerId) return feedback(false, u8"不能操作其他玩家的牌。");
-
-    if (action.type == ActionType::EndTurn) {
-        // Minimal, deterministic feedback fixture. A will own the actual turn rules.
-        appendLog(u8"结束回合，演示敌人行动。");
-        if (state_.enemies[0].hp > 0) {
-            const int absorbed = std::min(state_.shield, 8);
-            state_.shield -= absorbed;
-            state_.hp = std::max(0, state_.hp - (8 - absorbed));
-        }
-        if (state_.enemies[1].hp > 0) state_.enemies[1].shield += 6;
-        state_.discardCount += static_cast<int>(state_.hand.size());
-        if (state_.hp == 0) {
-            state_.finished = true;
-            appendLog(u8"演示失败：点击重置可重新体验。");
-        } else {
-            ++state_.turn;
-            state_.shield = 0;
-            state_.energy = 3;
-            dealDemoHand();
-            appendLog(u8"新回合：刷新演示手牌和能量。");
-        }
+    // Rules belong to the controller, not this presentation adapter.
+    const auto result = action.type == ActionType::EndTurn ? controller_->endTurn(action.playerId) :
+        controller_->playCard(action.playerId, action.cardInstanceId, action.target);
+    refresh();
+    if (result.isSuccess()) {
         ++state_.version;
-        return feedback(true, state_.finished ? u8"演示失败，请重置。" : u8"已进入你的下一回合。");
+        appendLog(result.getMessage());
     }
+    return feedback(result.isSuccess(), result.getMessage());
+}
 
-    const auto card = std::find_if(state_.hand.begin(), state_.hand.end(),
-        [&action](const CardViewData& value) { return value.instanceId == action.cardInstanceId; });
-    if (card == state_.hand.end()) return feedback(false, u8"这张牌已不在手牌中。");
-    if (card->cost > state_.energy) return feedback(false, u8"能量不足：没有消耗卡牌或能量。");
-    auto enemy = state_.enemies.end();
-    if (card->target == TargetType::Enemy) {
-        enemy = std::find_if(state_.enemies.begin(), state_.enemies.end(),
-            [&action](const EnemyViewData& value) { return value.id == action.targetId; });
-        if (enemy == state_.enemies.end() || enemy->hp <= 0) {
-            return feedback(false, u8"请选择仍然存活的敌人。");
-        }
-    } else if (action.targetId != state_.localPlayerId) {
-        return feedback(false, u8"这张牌只能对自己使用。");
-    }
-
-    // All validation precedes changes, so failed commands leave the snapshot intact.
-    const std::string name = card->name;
-    state_.energy -= card->cost;
-    if (enemy != state_.enemies.end()) {
-        const int absorbed = std::min(enemy->shield, card->demoValue);
-        enemy->shield -= absorbed;
-        enemy->hp = std::max(0, enemy->hp - (card->demoValue - absorbed));
-        if (enemy->id == 20 && enemy->hp > 0 && enemy->hp <= 15) enemy->intent = u8"获得护盾 6 · 低血量展示";
-    } else {
-        state_.shield += card->demoValue;
-    }
-    state_.hand.erase(card);
-    ++state_.discardCount;
-    ++state_.version;
-    appendLog(u8"打出「" + name + u8"」。");
-    state_.victory = std::all_of(state_.enemies.begin(), state_.enemies.end(),
-        [](const EnemyViewData& value) { return value.hp == 0; });
-    state_.finished = state_.victory;
-    if (state_.victory) appendLog(u8"演示胜利：点击重置可重新体验。");
-    return feedback(true, state_.victory ? u8"演示胜利！可重置或返回示例。" : u8"已出牌，请继续操作。");
+std::unique_ptr<IBattlePresentationSession> createDemoBattleSession() {
+    auto content = createDemoContentProvider();
+    std::unique_ptr<IBattleController> controller(new DemoBattleController(content));
+    return std::unique_ptr<IBattlePresentationSession>(new BattlePresentationSession(
+        std::move(controller), content, createDemoBattleConfig(), "player-one"));
 }
 
 }  // namespace prototype

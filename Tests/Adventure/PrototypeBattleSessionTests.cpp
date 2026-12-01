@@ -1,21 +1,101 @@
 #include "UI/BattleUI/PrototypeBattleSession.h"
+#include "UI/BattleUI/DemoBattleController.h"
 
 #include <cassert>
 #include <iostream>
 
 using namespace tower::prototype;
 
-BattleAction play(const DemoBattleSession& demo, int cardId, int targetId) {
+// A deliberately different controller proves the view adapter does not calculate
+// fixture rules or assume player order, numeric IDs, fixed max energy or enemy order.
+class RecordingController final : public IBattleController {
+public:
+    PlayerId receivedPlayer;
+    CardInstanceId receivedCard = 0;
+    TargetRef receivedTarget;
+    static CardInstanceId largeId() { return (CardInstanceId(1) << 55) + 9; }
+    ActionResult startBattle(const BattleConfig&) override {
+        snapshot_ = makeState(41, 7, true, true);
+        return ActionResult::Success("fixture ready");
+    }
+    ActionResult playCard(const PlayerId& player, CardInstanceId card, const TargetRef& target) override {
+        receivedPlayer = player;
+        receivedCard = card;
+        receivedTarget = target;
+        snapshot_ = makeState(30, 2, true, false);
+        return ActionResult::Success("fixture applied");
+    }
+    ActionResult endTurn(const PlayerId&) override {
+        snapshot_ = makeState(30, 2, false, false);
+        return ActionResult::Failure(ActionError::NotYourTurn, "not-your-turn");
+    }
+    const BattleState& getState() const override { return snapshot_; }
+    bool isFinished() const override { return false; }
+
+private:
+    static BattleState makeState(int hp, int energy, bool localTurn, bool includeHand) {
+        std::vector<CardInstanceState> hand;
+        if (includeHand) {
+            hand.emplace_back(largeId(), "strike");
+            hand.emplace_back(largeId() + 1, "unknown-content");
+        }
+        return BattleState(4, localTurn ? "player-one" : "other-player", BattlePhase::PlayerTurn,
+            {PlayerState("other-player", 11, 20, 0, 0, 1, 2, {}, 0, 0, 0),
+             PlayerState("player-one", hp, 93, 12, 3, energy, 9, hand, 12, 8, 2)},
+            {EnemyState("enemy-goblin-b", 9, 35, 4, 5, EnemyIntent(EnemyActionType::ApplyPoison, 4)),
+             EnemyState("enemy-slime-a", 10, 30, 0, 0, EnemyIntent(EnemyActionType::Attack, 17))},
+            BattleResultType::None);
+    }
+    BattleState snapshot_{0, "", BattlePhase::NotStarted, {}, {}, BattleResultType::None};
+};
+
+void checkAdapterBoundary() {
+    auto content = createDemoContentProvider();
+    auto recording = new RecordingController();
+    BattlePresentationSession adapter(std::unique_ptr<IBattleController>(recording), content,
+                                     createDemoBattleConfig(), "player-one");
+    const auto initial = adapter.state();
+    assert(initial.hp == 41 && initial.maxHp == 93 && initial.poison == 3);
+    assert(initial.energy == 7 && initial.maxEnergy == 9 && initial.localTurn);
+    assert(initial.drawCount == 12 && initial.discardCount == 8);
+    assert(initial.hand[0].instanceId == RecordingController::largeId());
+    assert(!initial.hand[1].available);
+    assert(initial.enemies[0].name == content->findEnemy("goblin")->getName());
+    assert(initial.enemies[0].intent.find("4") != std::string::npos);
+
+    BattleAction action;
+    action.playerId = initial.localPlayerId;
+    action.cardInstanceId = initial.hand[0].instanceId;
+    action.target = TargetRef(TargetType::Enemy, initial.enemies[0].id);
+    action.expectedVersion = initial.version;
+    assert(adapter.submit(action).accepted);
+    assert(recording->receivedPlayer == "player-one");
+    assert(recording->receivedCard == RecordingController::largeId());
+    assert(recording->receivedTarget.getType() == TargetType::Enemy);
+    assert(recording->receivedTarget.getId() == "enemy-goblin-b");
+    assert(adapter.state().hp == 30 && adapter.state().energy == 2 && adapter.state().hand.empty());
+    assert(initial.hp == 41 && initial.hand.size() == 2);  // Owned copy survived snapshot replacement.
+
+    action.type = ActionType::EndTurn;
+    action.expectedVersion = adapter.state().version;
+    const auto rejected = adapter.submit(action);
+    assert(!rejected.accepted && rejected.message == "not-your-turn");
+    assert(!adapter.state().localTurn);
+}
+
+BattleAction play(const IBattlePresentationSession& demo, CardInstanceId cardId, const std::string& targetId) {
     BattleAction action;
     action.cardInstanceId = cardId;
-    action.targetId = targetId;
+    action.playerId = demo.state().localPlayerId;
+    action.target = TargetRef(targetId == demo.state().localPlayerId ? TargetType::Player : TargetType::Enemy, targetId);
     action.expectedVersion = demo.state().version;
     return action;
 }
 
-BattleAction endTurn(const DemoBattleSession& demo) {
+BattleAction endTurn(const IBattlePresentationSession& demo) {
     BattleAction action;
     action.type = ActionType::EndTurn;
+    action.playerId = demo.state().localPlayerId;
     action.expectedVersion = demo.state().version;
     return action;
 }
@@ -40,27 +120,41 @@ void expectUnchanged(const BattleViewState& before, const BattleViewState& after
 }
 
 int main() {
-    DemoBattleSession demo;
+    checkAdapterBoundary();
+    auto content = createDemoContentProvider();
+    DemoBattleController fixture(content);
+    IBattleController& publicController = fixture;
+    assert(publicController.playCard("player-one", 123, TargetRef()).getError() == ActionError::BattleNotStarted);
+    assert(publicController.startBattle(createDemoBattleConfig()).isSuccess());
+    const auto instance = publicController.getState().getPlayers()[0].getHand()[0].getInstanceId();
+    assert(publicController.playCard("player-one", instance, TargetRef(TargetType::Player, "enemy-slime-a")).getError()
+        == ActionError::InvalidTarget);
+    assert(publicController.getState().getPlayers()[0].getEnergy() == 3);
+
+    auto session = createDemoBattleSession();
+    auto& demo = *session;
     auto before = demo.state();
+    assert(before.localPlayerId == "player-one");
+    assert(before.hand[0].instanceId > UINT32_MAX);
     assert(before.hand.size() > 5);  // The UI fixture must exercise hand pagination.
-    auto invalid = play(demo, before.hand[3].instanceId, 10);  // Cost 4, energy 3.
+    auto invalid = play(demo, before.hand[3].instanceId, "enemy-slime-a");  // Cost 4, energy 3.
     assert(!demo.submit(invalid).accepted);
     expectUnchanged(before, demo.state());
-    invalid = play(demo, before.hand[0].instanceId, 999);
+    invalid = play(demo, before.hand[0].instanceId, "missing-enemy");
     assert(!demo.submit(invalid).accepted);
     expectUnchanged(before, demo.state());
-    invalid = play(demo, before.hand[1].instanceId, 10);  // Self card, enemy target.
+    invalid = play(demo, before.hand[1].instanceId, "enemy-slime-a");  // Self card, enemy target.
     assert(!demo.submit(invalid).accepted);
     expectUnchanged(before, demo.state());
-    invalid = play(demo, before.hand[0].instanceId, 10);
-    invalid.playerId = 2;
+    invalid = play(demo, before.hand[0].instanceId, "enemy-slime-a");
+    invalid.playerId = "other-player";
     assert(!demo.submit(invalid).accepted);
     expectUnchanged(before, demo.state());
 
-    auto command = play(demo, before.hand[0].instanceId, 10);
+    auto command = play(demo, before.hand[0].instanceId, "enemy-slime-a");
     assert(demo.submit(command).accepted);
     assert(demo.state().energy == before.energy - before.hand[0].cost);
-    assert(demo.state().enemies[0].hp == before.enemies[0].hp - before.hand[0].demoValue);
+    assert(demo.state().enemies[0].hp == before.enemies[0].hp - before.hand[0].primaryValue);
     before = demo.state();
     assert(!demo.submit(command).accepted);  // Duplicate/stale request.
     expectUnchanged(before, demo.state());
@@ -68,16 +162,16 @@ int main() {
     assert(!demo.submit(command).accepted);  // Removed instance cannot be reused.
     expectUnchanged(before, demo.state());
 
-    const int guardId = demo.state().hand[0].instanceId;
-    assert(demo.submit(play(demo, guardId, 1)).accepted);
+    const CardInstanceId guardId = demo.state().hand[0].instanceId;
+    assert(demo.submit(play(demo, guardId, "player-one")).accepted);
     assert(demo.state().shield == 10);
-    const int oldId = demo.state().hand[0].instanceId;
+    const CardInstanceId oldId = demo.state().hand[0].instanceId;
     assert(demo.submit(endTurn(demo)).accepted);
     assert(demo.state().turn == 2 && demo.state().energy == 3);
     assert(demo.state().hand[0].instanceId != oldId);
     assert(demo.state().enemies[1].shield == 6);
     before = demo.state();
-    assert(demo.submit(play(demo, before.hand[0].instanceId, 20)).accepted);
+    assert(demo.submit(play(demo, before.hand[0].instanceId, "enemy-goblin-b")).accepted);
     assert(demo.state().enemies[1].hp == before.enemies[1].hp);  // Shield absorbed the hit.
     assert(demo.state().enemies[1].shield == 0);
 
@@ -86,16 +180,16 @@ int main() {
     assert(demo.state().version > previousVersion);
     assert(demo.state().hp == 62 && demo.state().hand.size() == 8);
     for (int step = 0; step < 200 && !demo.state().finished; ++step) {
-        int targetId = 0;
+        EnemyId targetId;
         for (const auto& enemy : demo.state().enemies) {
             if (enemy.hp > 0) { targetId = enemy.id; break; }
         }
-        int cardId = 0;
+        CardInstanceId cardId = 0;
         int bestValue = 0;
         for (const auto& card : demo.state().hand) {
-            if (card.target == TargetType::Enemy && card.cost <= demo.state().energy && card.demoValue > bestValue) {
+            if (card.target == TargetType::Enemy && card.cost <= demo.state().energy && card.primaryValue > bestValue) {
                 cardId = card.instanceId;
-                bestValue = card.demoValue;
+                bestValue = card.primaryValue;
             }
         }
         assert(demo.submit(cardId ? play(demo, cardId, targetId) : endTurn(demo)).accepted);

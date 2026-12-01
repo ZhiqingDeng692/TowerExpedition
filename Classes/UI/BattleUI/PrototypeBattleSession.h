@@ -1,26 +1,29 @@
 #pragma once
 
-#include <string>
-#include <vector>
+#include "Common/IBattleContentProvider.h"
+#include "Common/IBattleController.h"
+
+#include <memory>
 
 // C-local prototype types. These are not the team's public battle protocol.
 namespace tower {
 namespace prototype {
 
-enum class TargetType { Enemy, Self };
 enum class ActionType { PlayCard, EndTurn };
 
 struct CardViewData {
-    int instanceId = 0;
+    CardInstanceId instanceId = 0;
     std::string name;
     std::string description;
+    std::string shortEffect;
     int cost = 0;
-    int demoValue = 0;
+    int primaryValue = 0;
+    bool available = true;
     TargetType target = TargetType::Enemy;
 };
 
 struct EnemyViewData {
-    int id = 0;
+    EnemyId id;
     std::string name;
     std::string intent;
     int hp = 0;
@@ -31,16 +34,21 @@ struct EnemyViewData {
 
 struct BattleViewState {
     int version = 0;
-    int localPlayerId = 1;
+    PlayerId localPlayerId;
+    std::string playerName;
+    std::string relicNames;
     int turn = 1;
-    int hp = 62;
-    int maxHp = 80;
-    int shield = 5;
-    int energy = 3;
-    int drawCount = 5;
+    int hp = 0;
+    int maxHp = 0;
+    int shield = 0;
+    int poison = 0;
+    int energy = 0;
+    int maxEnergy = 0;
+    int drawCount = 0;
     int discardCount = 0;
     bool finished = false;
     bool victory = false;
+    bool localTurn = false;
     std::vector<CardViewData> hand;
     std::vector<EnemyViewData> enemies;
     std::vector<std::string> log;
@@ -48,9 +56,9 @@ struct BattleViewState {
 
 struct BattleAction {
     ActionType type = ActionType::PlayCard;
-    int playerId = 1;
-    int cardInstanceId = 0;
-    int targetId = 0;
+    PlayerId playerId;
+    CardInstanceId cardInstanceId = 0;
+    TargetRef target;
     int expectedVersion = 0;
 };
 
@@ -59,8 +67,7 @@ struct ActionFeedback {
     std::string message;
 };
 
-// Replace this adapter after discussing A/D's actual interfaces.
-// The scene only reads snapshots and submits actions; it never changes HP/energy.
+// C-local presentation adapter. The underlying public controller is replaceable.
 class IBattlePresentationSession {
 public:
     virtual ~IBattlePresentationSession() = default;
@@ -69,20 +76,26 @@ public:
     virtual void reset() = 0;
 };
 
-// Deliberately incomplete display simulator: no real deck, poison, relic or net rules.
-class DemoBattleSession final : public IBattlePresentationSession {
+class BattlePresentationSession final : public IBattlePresentationSession {
 public:
-    DemoBattleSession();
+    BattlePresentationSession(std::unique_ptr<IBattleController> controller,
+        std::shared_ptr<const IBattleContentProvider> content, const BattleConfig& config,
+        const PlayerId& localPlayerId);
     const BattleViewState& state() const override;
     ActionFeedback submit(const BattleAction& action) override;
     void reset() override;
 
 private:
-    void dealDemoHand();
+    void refresh();
     void appendLog(const std::string& message);
+    std::unique_ptr<IBattleController> controller_;
+    std::shared_ptr<const IBattleContentProvider> content_;
+    BattleConfig config_;
+    PlayerId localPlayerId_;
     BattleViewState state_;
-    int nextInstanceId_ = 100;
 };
+
+std::unique_ptr<IBattlePresentationSession> createDemoBattleSession();
 
 }  // namespace prototype
 }  // namespace tower

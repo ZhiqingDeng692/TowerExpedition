@@ -50,11 +50,11 @@ local-win32/local-debug 来自本机的 CMakeUserPresets.json，不随 Git 提�
 
 本机实际检查已通过：拖攻击牌到敌人、拖防御牌到自己、能量不足回手、拖错目标回手、点击选牌保留。其他边界按上面清单继续检查。
 
-程序检查位于 Tests/Adventure/PrototypeBattleSessionTests.cpp，覆盖非法目标和归属、能量不足、旧版本和重复实例、护盾、重置、演示胜利与失败。它验证临时控制器，不代替 A 的正式战斗测试。
+程序检查位于 Tests/Adventure/PrototypeBattleSessionTests.cpp，覆盖非法操作、护盾、胜负，以及公共接口映射、64 位实例 ID、不同玩家顺序、状态生命期和内容缺失。运行方式与迁移说明见 [公共接口接入记录](integration.md)。它不代替 A 的正式战斗测试。
 
 ## 演示数据的范围
 
-DemoBattleSession 仅提供确定性的画面反馈：伤害、护盾、能量及简单敌人行动。下一回合直接生成 8 张临时手牌，抽牌数为显示占位，没有实现真实牌堆和洗牌。中毒和遗物只显示占位数据，没有效果结算；没有角色机制、奖励、地图或联机。
+DemoBattleController 实现公共 IBattleController，提供确定性的演示反馈：伤害、护盾、能量及简单敌人行动。默认配置的下一回合直接生成 8 张临时手牌，抽牌数为显示占位，没有实现真实牌堆和洗牌。中毒和遗物只显示占位数据，没有效果结算；没有角色机制、奖励、地图或联机。
 
 界面中文使用本机的 Microsoft YaHei 系统字体，不附带字体文件；最终发布的中文字体方案待全组确定。当前使用原创几何占位，无需下载外部角色素材。
 
@@ -63,10 +63,10 @@ DemoBattleSession 仅提供确定性的画面反馈：伤害、护盾、能量�
 | 文件 | 职责 |
 | --- | --- |
 | Classes/Scenes/BattlePrototypeScene.h 和 .cpp | 原型场景、布局、选牌状态、输入、等待和刷新 |
-| Classes/UI/BattleUI/PrototypeBattleSession.h | C 内部展示数据及适配接口 |
-| Classes/UI/BattleUI/PrototypeBattleSession.cpp | 独立的临时控制器 |
+| Classes/UI/BattleUI/PrototypeBattleSession.h 和 .cpp | C 内部展示数据及公共接口适配器，不执行战斗规则 |
+| Classes/UI/BattleUI/DemoBattleController.h 和 .cpp | 实现公共控制器的演示类及占位内容提供类 |
 | Classes/HelloWorldScene.cpp | 增加一个临时原型入口 |
 
-新增含中文的 C++ 文件保存为 UTF-8 BOM，字符串使用 u8 字面量，以兼容当前 MSVC 构建。公共目录 Classes/Common 和团队 CMakeLists 均未修改。
+新增含中文的 C++ 文件保存为 UTF-8 BOM，字符串使用 u8 字面量，以兼容当前 MSVC 构建。已合入队友的 Classes/Common 和 CMakeLists 更新，C 的适配没有额外修改这两部分。
 
-与 A/D 对齐接口后，将真实战斗数据映射为展示数据，并替换临时适配器。真实网络反馈的接入需要增加请求生命周期和快照到达处理，不能把这里的定时器当成网络实现。界面继续只读状态，不自行扣血或扣费。
+当前适配器已经读取公共状态，并转发到公共控制器。后续替换 A 的控制器和 B 的内容提供类即可推进单机联调。真实网络反馈仍需要增加请求生命周期和快照到达处理，不能把演示定时器当成网络实现。

@@ -85,7 +85,7 @@ void healthBar(Node* parent, float x, float y, float w, int hp, int maxHp) {
 
 bool BattlePrototypeScene::init() {
     if (!Scene::init()) return false;
-    session_.reset(new DemoBattleSession());
+    session_ = createDemoBattleSession();
     canvas_ = Node::create();
     canvas_->setContentSize(Size(kWidth, kHeight));
     addChild(canvas_);
@@ -153,7 +153,7 @@ void BattlePrototypeScene::render() {
     clearDrag();
     canvas_->removeAllChildren();
     const auto& state = session_->state();
-    const bool canAct = !waiting_ && !state.finished;
+    const bool canAct = !waiting_ && !state.finished && state.localTurn;
     if (!selectedCard()) selectedId_ = 0;
     const CardViewData* selected = selectedCard();
     const int pageCount = std::max(1, (static_cast<int>(state.hand.size()) + kPageSize - 1) / kPageSize);
@@ -165,20 +165,20 @@ void BattlePrototypeScene::render() {
     button(canvas_, Rect(972, 652, 126, 40), u8"返回示例", true, [this]() { returnToSample(); });
     button(canvas_, Rect(1112, 652, 136, 40), u8"重置演示", true, [this]() { resetDemo(); });
     label(canvas_, u8"普通战斗 A     回合 " + std::to_string(state.turn) +
-        (state.finished ? u8"  /  已结束" : waiting_ ? u8"  /  等待反馈…" : u8"  /  你的回合"),
+        (state.finished ? u8"  /  已结束" : waiting_ ? u8"  /  等待反馈…" : state.localTurn ? u8"  /  你的回合" : u8"  /  等待行动者"),
         32, 611, 20, kMint);
-    label(canvas_, u8"遗物占位：守护徽章 / 荆棘之戒", 820, 611, 17, kMuted);
+    label(canvas_, u8"遗物：" + state.relicNames, 820, 611, 17, kMuted);
 
     auto player = panel(canvas_, playerBounds(), kPanel);
-    if (canAct && selected && selected->target == TargetType::Self) outline(player, 248, 226, kMint);
-    label(player, u8"战士  /  本地玩家", 18, 210, 20);
+    if (canAct && selected && selected->target == TargetType::Player) outline(player, 248, 226, kMint);
+    label(player, state.playerName + u8"  /  本地玩家", 18, 210, 20);
     portrait(player, Vec2(124, 126), Color3B(93, 148, 168));
     healthBar(player, 18, 55, 212, state.hp, state.maxHp);
     label(player, u8"生命 " + std::to_string(state.hp) + " / " + std::to_string(state.maxHp), 18, 47, 18);
-    label(player, u8"护盾 " + std::to_string(state.shield) + u8"   中毒 0", 18, 23, 16, kMuted);
+    label(player, u8"护盾 " + std::to_string(state.shield) + u8"   中毒 " + std::to_string(state.poison), 18, 23, 16, kMuted);
 
     auto log = panel(canvas_, Rect(300, 354, 304, 226), kPanel);
-    label(log, u8"战斗日志", 18, 210, 20);
+    label(log, u8"操作日志", 18, 210, 20);
     float logTop = 174;
     for (const auto& item : state.log) {
         label(log, item, 18, logTop, 16, kMuted, Size(268, 38));
@@ -200,7 +200,7 @@ void BattlePrototypeScene::render() {
         label(item, u8"护盾 " + std::to_string(enemy.shield) + u8"   中毒 " + std::to_string(enemy.poison),
               16, 23, 16, kMuted);
         item->setTouchEnabled(canAct);
-        const int targetId = enemy.id;
+        const EnemyId targetId = enemy.id;
         item->addClickEventListener([this, targetId](Ref*) { selectEnemy(targetId); });
     }
 
@@ -214,7 +214,7 @@ void BattlePrototypeScene::render() {
     }
 
     label(canvas_, u8"能量", 36, 220, 18, kMuted);
-    label(canvas_, std::to_string(state.energy) + " / 3", 36, 187, 36, kMint);
+    label(canvas_, std::to_string(state.energy) + " / " + std::to_string(state.maxEnergy), 36, 187, 36, kMint);
     label(canvas_, u8"抽牌堆  " + std::to_string(state.drawCount), 36, 123, 18);
     label(canvas_, u8"弃牌堆  " + std::to_string(state.discardCount), 36, 91, 18);
     label(canvas_, u8"手牌  " + std::to_string(state.hand.size()), 36, 59, 18);
@@ -230,10 +230,10 @@ void BattlePrototypeScene::render() {
         label(item, std::to_string(card.cost) + u8" 费" + (card.cost > state.energy ? u8" · 不足" : ""),
               12, 158, 17, card.cost > state.energy ? kRed : kMint);
         label(item, card.name, 12, 117, 22, kText, Size(130, 36));
-        label(item, (card.target == TargetType::Self ? u8"护盾 " : u8"伤害 ") + std::to_string(card.demoValue),
-              12, 74, 20);
-        label(item, card.target == TargetType::Self ? u8"目标：自己" : u8"目标：单个敌人", 12, 34, 15, kMuted);
-        const int id = card.instanceId;
+        label(item, card.shortEffect, 12, 74, 17, kText, Size(130, 38));
+        label(item, card.target == TargetType::Player ? u8"目标：自己" :
+              card.target == TargetType::None ? u8"目标：无" : u8"目标：单个敌人", 12, 34, 15, kMuted);
+        const CardInstanceId id = card.instanceId;
         // A raw touch listener keeps receiving moves/releases outside the card.
         // Widget click callbacks alone treat an outside release as cancellation.
         auto touches = EventListenerTouchOneByOne::create();
@@ -251,11 +251,12 @@ void BattlePrototypeScene::render() {
         };
         _eventDispatcher->addEventListenerWithSceneGraphPriority(touches, item);
     }
-    const bool confirm = canAct && selected && selected->target == TargetType::Self;
+    const bool confirm = canAct && selected && selected->available &&
+        (selected->target == TargetType::Player || selected->target == TargetType::None);
     button(canvas_, Rect(1080, 187, 168, 44), u8"确认出牌", confirm, [this]() {
         BattleAction action;
         action.cardInstanceId = selectedId_;
-        action.targetId = session_->state().localPlayerId;
+        action.target = TargetRef(selectedCard()->target, selectedCard()->target == TargetType::None ? "" : session_->state().localPlayerId);
         submit(action);
     }, true);
     button(canvas_, Rect(1080, 128, 168, 44), u8"结束回合", canAct, [this]() {
@@ -270,20 +271,26 @@ void BattlePrototypeScene::render() {
     layoutCanvas();
 }
 
-void BattlePrototypeScene::selectCard(int instanceId) {
-    if (waiting_ || session_->state().finished) return;
+void BattlePrototypeScene::selectCard(CardInstanceId instanceId) {
+    if (waiting_ || session_->state().finished || !session_->state().localTurn) return;
     if (selectedId_ == instanceId) { cancelSelection(); return; }
     selectedId_ = instanceId;
     const auto* card = selectedCard();
     if (!card) { selectedId_ = 0; return; }
+    if (!card->available) {
+        error_ = true;
+        message_ = u8"缺少卡牌定义，暂不可使用。";
+        render();
+        return;
+    }
     error_ = card->cost > session_->state().energy;
     message_ = error_ ? u8"这张牌能量不足，提交时将被拒绝；当前没有消耗任何资源。" :
         card->target == TargetType::Enemy ? u8"点击或拖到青色边框的敌人；右键或 Esc 取消。" : u8"拖到自己身上，或点击右侧确认出牌。";
     render();
 }
 
-bool BattlePrototypeScene::beginCardPress(int instanceId, Node* source, const Vec2& world) {
-    if (waiting_ || session_->state().finished || pressedId_ != 0) return false;
+bool BattlePrototypeScene::beginCardPress(CardInstanceId instanceId, Node* source, const Vec2& world) {
+    if (waiting_ || session_->state().finished || !session_->state().localTurn || pressedId_ != 0) return false;
     pressedId_ = instanceId;
     pressStart_ = world;
     dragSource_ = source;
@@ -291,17 +298,17 @@ bool BattlePrototypeScene::beginCardPress(int instanceId, Node* source, const Ve
     return true;
 }
 
-int BattlePrototypeScene::dropTargetAt(const Vec2& position) const {
+TargetRef BattlePrototypeScene::dropTargetAt(const Vec2& position) const {
     const auto* card = selectedCard();
-    if (!card) return 0;
+    if (!card || !card->available || card->target == TargetType::None) return TargetRef();
     const auto& state = session_->state();
-    if (card->target == TargetType::Self) {
-        return playerBounds().containsPoint(position) ? state.localPlayerId : 0;
+    if (card->target == TargetType::Player) {
+        return playerBounds().containsPoint(position) ? TargetRef(TargetType::Player, state.localPlayerId) : TargetRef();
     }
     for (std::size_t i = 0; i < state.enemies.size(); ++i) {
-        if (state.enemies[i].hp > 0 && enemyBounds(i).containsPoint(position)) return state.enemies[i].id;
+        if (state.enemies[i].hp > 0 && enemyBounds(i).containsPoint(position)) return TargetRef(TargetType::Enemy, state.enemies[i].id);
     }
-    return 0;
+    return TargetRef();
 }
 
 void BattlePrototypeScene::moveCardPress(const Vec2& world) {
@@ -332,12 +339,12 @@ void BattlePrototypeScene::moveCardPress(const Vec2& world) {
     dragGhost_->setPosition(Vec2(std::max(80.0f, std::min(position.x - 90, 1200.0f)),
                                  std::max(90.0f, std::min(position.y, 620.0f))));
     const auto* card = selectedCard();
-    const int targetId = dropTargetAt(position);
-    const bool enoughEnergy = card && card->cost <= session_->state().energy;
-    const bool valid = targetId != 0 && enoughEnergy;
+    const TargetRef target = dropTargetAt(position);
+    const bool enoughEnergy = card && card->available && card->cost <= session_->state().energy;
+    const bool valid = target.hasTarget() && enoughEnergy;
     dragHints_->clear();
     const Color4F targetColor{Color4B(valid ? kMint : kAmber)};
-    if (card && card->target == TargetType::Self) {
+    if (card && card->target == TargetType::Player) {
         const Rect rect = playerBounds();
         dragHints_->drawRect(rect.origin, rect.origin + Vec2(rect.size), targetColor);
     } else {
@@ -345,7 +352,7 @@ void BattlePrototypeScene::moveCardPress(const Vec2& world) {
             if (session_->state().enemies[i].hp <= 0) continue;
             const Rect rect = enemyBounds(i);
             dragHints_->drawRect(rect.origin, rect.origin + Vec2(rect.size),
-                Color4F(Color4B(session_->state().enemies[i].id == targetId ? kMint : kAmber)));
+                Color4F(Color4B(session_->state().enemies[i].id == target.getId() ? kMint : kAmber)));
         }
     }
     dragHints_->drawSegment(returnPosition_, position, 1.5f, Color4F(Color4B(valid ? kMint : kMuted)));
@@ -358,23 +365,23 @@ void BattlePrototypeScene::moveCardPress(const Vec2& world) {
 void BattlePrototypeScene::endCardPress(const Vec2& world) {
     if (!pressedId_) return;
     if (!dragging_) {
-        const int id = pressedId_;
+        const CardInstanceId id = pressedId_;
         const Vec2 point = dragSource_->convertToNodeSpace(world);
         const bool inside = Rect(Vec2::ZERO, dragSource_->getContentSize()).containsPoint(point);
         clearDrag();
         if (inside) selectCard(id);
         return;
     }
-    const int targetId = dropTargetAt(canvas_->convertToNodeSpace(world));
+    const TargetRef target = dropTargetAt(canvas_->convertToNodeSpace(world));
     const auto* card = selectedCard();
-    if (!targetId || !card || card->cost > session_->state().energy) {
+    if (!target.hasTarget() || !card || card->cost > session_->state().energy) {
         returnDraggedCard(card && card->cost > session_->state().energy ?
             u8"能量不足，卡牌已回手，没有消耗资源。" : u8"目标无效，卡牌已回手，没有消耗资源。");
         return;
     }
     BattleAction action;
     action.cardInstanceId = pressedId_;
-    action.targetId = targetId;
+    action.target = target;
     clearDrag();
     submit(action);
 }
@@ -405,10 +412,10 @@ void BattlePrototypeScene::returnDraggedCard(const std::string& reason) {
     }), nullptr));
 }
 
-void BattlePrototypeScene::selectEnemy(int targetId) {
-    if (waiting_ || session_->state().finished) return;
+void BattlePrototypeScene::selectEnemy(const EnemyId& targetId) {
+    if (waiting_ || session_->state().finished || !session_->state().localTurn) return;
     const auto* card = selectedCard();
-    if (!card || card->target != TargetType::Enemy) {
+    if (!card || !card->available || card->target != TargetType::Enemy) {
         error_ = true;
         message_ = u8"请先选择一张需要敌人目标的卡牌。";
         render();
@@ -416,7 +423,7 @@ void BattlePrototypeScene::selectEnemy(int targetId) {
     }
     BattleAction action;
     action.cardInstanceId = selectedId_;
-    action.targetId = targetId;
+    action.target = TargetRef(TargetType::Enemy, targetId);
     submit(action);
 }
 
@@ -439,7 +446,7 @@ void BattlePrototypeScene::changePage(int delta) {
 }
 
 void BattlePrototypeScene::submit(BattleAction action) {
-    if (waiting_ || session_->state().finished) return;
+    if (waiting_ || session_->state().finished || !session_->state().localTurn) return;
     action.expectedVersion = session_->state().version;
     action.playerId = session_->state().localPlayerId;
     waiting_ = true;
