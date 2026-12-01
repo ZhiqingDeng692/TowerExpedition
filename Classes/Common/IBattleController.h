@@ -1,6 +1,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include "BattleConfig.h"
 #include "BattleState.h"
 #include "ActionResult.h"
@@ -26,7 +28,7 @@ public:
     // 使用卡牌
     virtual ActionResult playCard(
         const PlayerId& playerId,
-        CardInstanceId cardId,
+        CardInstanceId cardInstanceId,
         const TargetRef& target
     ) = 0;
 
@@ -40,9 +42,6 @@ public:
     // 获取当前战斗状态
     virtual const BattleState& getState() const = 0;
 
-    // 获取当前玩家状态
-    virtual const std::vector<PlayerState>&
-        getPlayerStates() const = 0;
 
     // 判断战斗是否结束
     virtual bool isFinished() const = 0;
