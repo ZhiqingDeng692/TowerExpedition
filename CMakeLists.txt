@@ -192,7 +192,7 @@ set(all_code_files
 
 if(NOT ANDROID)
 
-    add_executable(${APP_NAME} ${all_code_files})
+    add_executable(${APP_NAME} ${all_code_files} "Classes/Common/BattleTypes.h" "Classes/Common/BattleConfig.h" "Classes/Common/BattleState.h" "Classes/Common/ActionResult.h" "Classes/Common/IBattleController.h" "Classes/Common/BattleEvents.h" "Classes/Common/IBattleContentProvider.h" "Classes/Common/EnemyIntent.h" "Classes/Common/IEnemyBehavior.h")
 
 else()
 
