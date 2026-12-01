@@ -15,10 +15,10 @@ public:
         addCard("heavy", u8"重击", 2, TargetType::Enemy, EffectType::Damage, 12);
         addCard("charged", u8"蓄力重击", 4, TargetType::Enemy, EffectType::Damage, 24);
         addCard("tactical", u8"战术防御", 1, TargetType::Player, EffectType::GainShield, 7);
-        characters_.emplace("warrior", CharacterDefinition("warrior", u8"战士", 80, 3,
+        characters_.emplace("warrior", CharacterDefinition("warrior", u8"小猫旅人", 80, 3,
             {"strike", "guard", "heavy", "charged", "strike", "guard", "tactical", "strike"}));
         enemies_.emplace("slime", EnemyDefinition("slime", u8"史莱姆", 30, EnemyIntent(EnemyActionType::Attack, 8)));
-        enemies_.emplace("goblin", EnemyDefinition("goblin", u8"哥布林", 35, EnemyIntent(EnemyActionType::Defend, 6)));
+        enemies_.emplace("goblin", EnemyDefinition("goblin", u8"蘑菇精", 35, EnemyIntent(EnemyActionType::Defend, 6)));
         relics_.emplace("badge", RelicDefinition("badge", u8"守护徽章", BattleEventType::BattleStarted, {}));
         relics_.emplace("ring", RelicDefinition("ring", u8"荆棘之戒", BattleEventType::CardPlayed, {}));
     }

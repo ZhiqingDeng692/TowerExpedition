@@ -2,6 +2,7 @@
 
 #include "HelloWorldScene.h"
 #include "ui/UILayout.h"
+#include "ui/UIScale9Sprite.h"
 
 #include <algorithm>
 #include <functional>
@@ -10,13 +11,13 @@ USING_NS_CC;
 using namespace tower::prototype;
 
 namespace {
-const Color3B kBackground(18, 27, 39);
-const Color3B kPanel(29, 42, 57);
-const Color3B kText(233, 239, 242);
-const Color3B kMuted(164, 183, 195);
-const Color3B kMint(104, 218, 185);
-const Color3B kAmber(244, 188, 110);
-const Color3B kRed(248, 140, 140);
+const Color3B kBackground(250, 246, 233);
+const Color3B kPanel(255, 253, 245);
+const Color3B kText(62, 78, 61);
+const Color3B kMuted(105, 122, 96);
+const Color3B kMint(66, 120, 79);
+const Color3B kAmber(147, 101, 43);
+const Color3B kRed(166, 66, 76);
 const int kPageSize = 5;
 const float kWidth = 1280;
 const float kHeight = 720;
@@ -56,10 +57,10 @@ void outline(Node* parent, float w, float h, const Color3B& color) {
 
 void button(Node* parent, const Rect& rect, const std::string& title,
             bool enabled, const std::function<void()>& callback, bool primary = false) {
-    const Color3B fill = enabled ? (primary ? kMint : Color3B(47, 66, 83)) : Color3B(36, 46, 58);
+    const Color3B fill = enabled ? (primary ? kMint : Color3B(221, 232, 207)) : Color3B(233, 231, 217);
     auto item = panel(parent, rect, fill);
     auto caption = label(item, title, 0, rect.size.height - 9, 18,
-                         enabled && primary ? kBackground : enabled ? kText : kMuted,
+                         enabled && primary ? kPanel : enabled ? kText : kMuted,
                          Size(rect.size.width, rect.size.height - 9));
     caption->setAlignment(TextHAlignment::CENTER, TextVAlignment::TOP);
     item->setTouchEnabled(enabled);
@@ -75,8 +76,62 @@ void portrait(Node* parent, const Vec2& center, const Color3B& color) {
     parent->addChild(shape);
 }
 
+// Optional local art: original sprite sheets stay unchanged and are sliced at runtime.
+// Missing packs fall back to geometric placeholders so a fresh clone still runs.
+Sprite* localSprite(Node* parent, const std::string& path, const Rect& frame,
+                    const Vec2& position, float scale) {
+    if (!FileUtils::getInstance()->isFileExist(path)) return nullptr;
+    auto sprite = Sprite::create(path, frame);
+    if (!sprite) return nullptr;
+    sprite->getTexture()->setAliasTexParameters();
+    sprite->setPosition(position);
+    sprite->setScale(scale);
+    parent->addChild(sprite, 1);
+    return sprite;
+}
+
+void previewActor(Node* parent, const Vec2& center, const std::string& path,
+                  int frameWidth, int frameHeight, int count, float scale,
+                  bool alive, bool player) {
+    const int inset = player ? 16 : 0;
+    const Rect first(inset, inset, frameWidth, frameHeight);
+    auto sprite = localSprite(parent, path, first, center + Vec2(0, 3), scale);
+    if (!sprite) {
+        portrait(parent, center, alive ? Color3B(148, 178, 122) : Color3B(180, 182, 167));
+        return;
+    }
+    if (!alive) { sprite->setOpacity(85); return; }
+    Vector<SpriteFrame*> frames;
+    const int step = player ? 48 : frameWidth;
+    for (int i = 0; i < count; ++i) {
+        frames.pushBack(SpriteFrame::create(path, Rect(inset + i * step, inset, frameWidth, frameHeight)));
+    }
+    sprite->runAction(RepeatForever::create(Animate::create(Animation::createWithSpriteFrames(frames, 0.14f))));
+}
+
+void gardenBackdrop(Node* parent) {
+    const std::string grass = "LocalPreview/sprout/grass.png";
+    if (FileUtils::getInstance()->isFileExist(grass)) {
+        auto field = ui::Scale9Sprite::create(grass, Rect(0, 0, 48, 48), Rect(16, 16, 16, 16));
+        field->getTexture()->setAliasTexParameters();
+        field->setContentSize(Size(308, 60));
+        field->setScale(4);
+        field->setAnchorPoint(Vec2::ZERO);
+        field->setPosition(24, 346);
+        parent->addChild(field);
+    } else {
+        panel(parent, Rect(24, 346, 1232, 240), Color3B(205, 221, 172));
+    }
+    const std::string decor = "LocalPreview/sprout/decorations.png";
+    for (float x : {42.0f, 288.0f, 610.0f, 930.0f, 1237.0f}) {
+        localSprite(parent, decor, Rect(80, 0, 16, 16), Vec2(x, 352), 2);
+    }
+    localSprite(parent, decor, Rect(16, 0, 32, 32), Vec2(58, 475), 2);
+    localSprite(parent, decor, Rect(48, 0, 32, 32), Vec2(1215, 475), 2);
+}
+
 void healthBar(Node* parent, float x, float y, float w, int hp, int maxHp) {
-    panel(parent, Rect(x, y, w, 8), Color3B(54, 68, 81));
+    panel(parent, Rect(x, y, w, 8), Color3B(207, 218, 187));
     if (hp > 0 && maxHp > 0) {
         panel(parent, Rect(x, y, w * std::min(1.0f, static_cast<float>(hp) / maxHp), 8), kMint);
     }
@@ -160,8 +215,9 @@ void BattlePrototypeScene::render() {
     page_ = std::max(0, std::min(page_, pageCount - 1));
 
     panel(canvas_, Rect(0, 0, kWidth, kHeight), kBackground);
-    label(canvas_, u8"尖塔远征  /  战斗交互原型", 32, 692, 28);
-    label(canvas_, u8"临时数据 · 未接入正式战斗规则与联机", 32, 650, 16, kMuted);
+    gardenBackdrop(canvas_);
+    label(canvas_, u8"尖塔远征  /  春日花园", 32, 692, 28);
+    label(canvas_, u8"美术搭配预览 · 小猫旅人与花园里的小伙伴", 32, 650, 16, kMuted);
     button(canvas_, Rect(972, 652, 126, 40), u8"返回示例", true, [this]() { returnToSample(); });
     button(canvas_, Rect(1112, 652, 136, 40), u8"重置演示", true, [this]() { resetDemo(); });
     label(canvas_, u8"普通战斗 A     回合 " + std::to_string(state.turn) +
@@ -170,9 +226,10 @@ void BattlePrototypeScene::render() {
     label(canvas_, u8"遗物：" + state.relicNames, 820, 611, 17, kMuted);
 
     auto player = panel(canvas_, playerBounds(), kPanel);
+    player->setBackGroundColorOpacity(180);
     if (canAct && selected && selected->target == TargetType::Player) outline(player, 248, 226, kMint);
     label(player, state.playerName + u8"  /  本地玩家", 18, 210, 20);
-    portrait(player, Vec2(124, 126), Color3B(93, 148, 168));
+    previewActor(player, Vec2(124, 126), "LocalPreview/sprout/player.png", 16, 16, 4, 6, state.hp > 0, true);
     healthBar(player, 18, 55, 212, state.hp, state.maxHp);
     label(player, u8"生命 " + std::to_string(state.hp) + " / " + std::to_string(state.maxHp), 18, 47, 18);
     label(player, u8"护盾 " + std::to_string(state.shield) + u8"   中毒 " + std::to_string(state.poison), 18, 23, 16, kMuted);
@@ -189,11 +246,13 @@ void BattlePrototypeScene::render() {
         const auto& enemy = state.enemies[i];
         const bool targetable = canAct && selected && selected->target == TargetType::Enemy && enemy.hp > 0;
         auto item = panel(canvas_, enemyBounds(i), kPanel);
+        item->setBackGroundColorOpacity(180);
         if (targetable) outline(item, 304, 226, kMint);
         label(item, enemy.hp > 0 ? u8"意图：" + enemy.intent : u8"已击败", 16, 210, 18,
               enemy.hp > 0 ? kAmber : kMuted);
-        portrait(item, Vec2(152, 126), enemy.hp == 0 ? Color3B(65, 75, 85) :
-            i == 0 ? Color3B(113, 167, 135) : Color3B(175, 146, 106));
+        previewActor(item, Vec2(152, 126), i == 0 ? "LocalPreview/pocket-witch/slime-pink.png" :
+            "LocalPreview/pocket-witch/mushroom-red.png", i == 0 ? 12 : 18, i == 0 ? 14 : 21,
+            i == 0 ? 16 : 11, i == 0 ? 7 : 5, enemy.hp > 0, false);
         label(item, enemy.name, 16, 92, 19);
         healthBar(item, 16, 55, 272, enemy.hp, enemy.maxHp);
         label(item, u8"生命 " + std::to_string(enemy.hp) + " / " + std::to_string(enemy.maxHp), 16, 47, 18);
@@ -204,7 +263,7 @@ void BattlePrototypeScene::render() {
         item->addClickEventListener([this, targetId](Ref*) { selectEnemy(targetId); });
     }
 
-    panel(canvas_, Rect(32, 298, 1216, 42), error_ ? Color3B(75, 41, 49) : Color3B(30, 62, 65));
+    panel(canvas_, Rect(32, 298, 1216, 42), error_ ? Color3B(248, 227, 218) : Color3B(229, 237, 211));
     feedbackLabel_ = label(canvas_, message_, 46, 331, 18, error_ ? kRed : kMint, Size(1188, 32));
     if (selected) {
         label(canvas_, selected->name + u8"  ·  费用 " + std::to_string(selected->cost) + u8"  |  " + selected->description,
@@ -225,7 +284,10 @@ void BattlePrototypeScene::render() {
         const auto& card = state.hand[index];
         const bool chosen = card.instanceId == selectedId_;
         auto item = panel(canvas_, Rect(220 + (index - begin) * 166, chosen ? 62 : 48, 154, 172),
-                          chosen ? Color3B(46, 88, 85) : kPanel);
+                          chosen ? Color3B(228, 240, 210) : kPanel);
+        outline(item, 154, 172, chosen ? kMint : Color3B(207, 218, 187));
+        panel(item, Rect(2, 132, 150, 38), card.target == TargetType::Enemy ?
+              Color3B(245, 222, 204) : Color3B(220, 234, 205));
         if (chosen) outline(item, 154, 172, kMint);
         label(item, std::to_string(card.cost) + u8" 费" + (card.cost > state.energy ? u8" · 不足" : ""),
               12, 158, 17, card.cost > state.energy ? kRed : kMint);
@@ -267,7 +329,8 @@ void BattlePrototypeScene::render() {
     button(canvas_, Rect(1080, 64, 78, 40), u8"上一页", !waiting_ && page_ > 0, [this]() { changePage(-1); });
     button(canvas_, Rect(1170, 64, 78, 40), u8"下一页", !waiting_ && page_ + 1 < pageCount, [this]() { changePage(1); });
     label(canvas_, u8"手牌第 " + std::to_string(page_ + 1) + " / " + std::to_string(pageCount) + u8" 页", 1080, 50, 16, kMuted);
-    label(canvas_, u8"拖到目标松开出牌 · 无效位置回手     右键 / Esc 取消     ← → 翻页", 32, 23, 15, kMuted);
+    label(canvas_, u8"拖到目标松开出牌 · 右键 / Esc 取消 · ← → 翻页", 32, 23, 15, kMuted);
+    label(canvas_, "Art: Cup Nooble / Faultbox", 1005, 23, 13, kMuted);
     layoutCanvas();
 }
 
@@ -324,7 +387,7 @@ void BattlePrototypeScene::moveCardPress(const Vec2& world) {
         dragging_ = true;
         dragSource_->setCascadeOpacityEnabled(true);
         dragSource_->setOpacity(70);
-        auto ghost = panel(canvas_, Rect(0, 0, 154, 172), Color3B(46, 88, 85));
+        auto ghost = panel(canvas_, Rect(0, 0, 154, 172), Color3B(228, 240, 210));
         ghost->setAnchorPoint(Vec2(0.5f, 0.5f));
         ghost->setLocalZOrder(20);
         outline(ghost, 154, 172, kMint);

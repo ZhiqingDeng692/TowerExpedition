@@ -38,3 +38,11 @@
 - 相关对话仍为当前 Codex 聊天，提交前需要保留完整记录；未将队友的公共接口代码计作本次 AI 生成内容。
 
 负责人还应能解释 getState 返回引用为何不能跨操作保存，卡牌类型与实例 ID 的区别，以及本地 UI 修订号与联机快照版本的区别。
+
+## 2026 年 12 月 1 日春日花园预览
+
+- 修改 BattlePrototypeScene.cpp：浅色配色、可选外部精灵、帧动画、草地九宫格和装饰；保留原输入与规则入口。
+- 修改 DemoBattleController.cpp：临时角色和敌人的展示名称。
+- 新增 Tools/prepare-local-art.py：从作者免费入口获取素材，并只安装明确选用的文件及许可；本机缓存安装已验证。
+- 外部美术由 Cup Nooble 和 Faultbox 制作，不计作 AI 生成；代码仅按原始图集取帧，没有修改原始像素。
+- 原始图片及许可在 Resources/LocalPreview，当前被 .gitignore 排除，没有推送。
