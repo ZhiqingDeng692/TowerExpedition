@@ -1,7 +1,7 @@
 # TowerExpedition 公共接口说明文档
 
 **项目名称：** TowerExpedition（尖塔远征）\
-**文档版本：** V1.2（更新接口版）\
+**文档版本：** V1.3（多人合作战斗接口版）\
 **适用范围：** A、B、C、D 四个开发模块\
 **存放位置：** `Docs/PublicInterfaces.md`
 
@@ -635,9 +635,10 @@ B 负责实现具体的内容提供类。
 
 ## 10.1 文件职责
 
-EnemyIntent.h 用于描述敌人当前准备执行的行动。
+EnemyIntent.h
+用于描述敌人当前准备执行的行动，包括行动类型、行动数值以及行动目标。
 
-敌人的行动意图由行动类型和行动数值组成。
+项目采用多人合作战斗设计，因此敌人的一次行动可以指定一名玩家，也可以指定多名玩家作为目标。
 
 ## 10.2 EnemyActionType 枚举
 
@@ -651,24 +652,51 @@ EnemyIntent.h 用于描述敌人当前准备执行的行动。
 
 主要成员：
 
--   type：敌人行动类型。
--   value：行动数值。
+  成员      含义
+  --------- ------------------------------------------------------------
+  type      敌人行动类型
+  value     行动数值，例如伤害值、护盾值或中毒层数
+  targets   行动目标列表，元素类型为 TargetRef，可以包含一个或多个目标
 
 主要成员函数：
 
--   getType()：获取行动类型。
--   getValue()：获取行动数值。
+  函数           作用
+  -------------- ----------------------
+  getType()      获取行动类型
+  getValue()     获取行动数值
+  getTargets()   获取所有行动目标
+  hasTargets()   判断是否存在行动目标
 
-使用示例：
+`targets` 使用 `std::vector<TargetRef>`
+保存目标。单体行动通常包含一个目标；群体行动可以包含多个玩家目标。对于不需要指定外部目标的行动，目标列表可以为空；如果防御等行动需要明确指定敌人自身，则可以将该敌人作为目标。
+
+单体攻击示例：
 
 ``` cpp
 EnemyIntent intent(
     EnemyActionType::Attack,
-    8
+    8,
+    {
+        TargetRef(TargetType::Player, "player_1")
+    }
 );
 ```
 
-表示敌人准备执行一次攻击，攻击数值为 8。
+群体攻击示例：
+
+``` cpp
+EnemyIntent intent(
+    EnemyActionType::Attack,
+    8,
+    {
+        TargetRef(TargetType::Player, "player_1"),
+        TargetRef(TargetType::Player, "player_2")
+    }
+);
+```
+
+以上示例表示敌人分别对两个玩家造成 8 点伤害。具体伤害结算由 A
+的战斗规则模块执行。
 
 ## 10.4 与 EnemyState 的关系
 
@@ -676,8 +704,12 @@ EnemyState 通过 enemyId 区分战斗中的敌人实例，通过 enemyTypeId
 标识敌人所属类型，并通过组合 EnemyIntent 保存敌人当前的行动意图。
 
 C 通过 EnemyState
-获取当前意图并显示在战斗界面中。若玩家操作可能改变敌人意图，C
-应在收到战斗状态更新后刷新显示；刷新必须发生在敌人实际执行新意图之前。
+获取当前意图并显示在战斗界面中。若玩家操作可能改变敌人意图，A
+应重新计算意图并更新 EnemyState；C 应在敌人实际执行新意图之前刷新显示。
+
+对于群体行动，A 根据 `getTargets()`
+返回的目标列表逐个验证和结算目标。建议对每个实际受影响的目标分别产生对应的
+BattleEvent，便于处理伤害、遗物触发、战斗日志和状态同步。
 
 A 负责根据意图执行对应的战斗规则。
 
@@ -689,35 +721,57 @@ A 负责根据意图执行对应的战斗规则。
 
 IEnemyBehavior.h 用于定义敌人行动策略的统一抽象接口。
 
-不同敌人可以根据自身规则和当前战斗情况选择不同的行动意图。
+不同敌人可以根据自身规则、敌人自身状态以及所有合作玩家的当前战斗状态，选择不同的行动意图。
 
 B 负责实现不同敌人的具体行为策略，A
 通过统一接口调用这些策略，获取敌人下一步的行动意图。
 
 ## 11.2 EnemyContext 类
 
-用于封装敌人选择行动意图时所需的上下文信息。
+EnemyContext
+用于封装敌人选择行动意图时所需的上下文信息。多人合作模式下，敌人行为策略需要能够查看所有玩家的战斗状态，而不是只查看单个玩家的生命值和护盾。
 
 当前包含：
 
-  成员           含义
-  -------------- ------------------
-  currentHp      敌人当前生命值
-  maxHp          敌人最大生命值
-  shield         敌人当前护盾
-  poison         敌人当前中毒层数
-  currentRound   当前回合数
-  playerHp       玩家当前生命值
-  playerMaxHp    玩家最大生命值
-  playerShield   玩家当前护盾
+  成员             含义
+  ---------------- -----------------------------
+  enemyId          当前敌人的实例 ID
+  currentHp        敌人当前生命值
+  maxHp            敌人最大生命值
+  shield           敌人当前护盾
+  poison           敌人当前中毒层数
+  currentRound     当前回合数
+  activePlayerId   当前行动玩家 ID
+  players          所有玩家的 PlayerState 列表
 
-主要成员函数通过 getter 提供上述数据的只读访问，包括
-getCurrentHp()、getMaxHp()、getShield()、getPoison()、getCurrentRound()、getPlayerHp()、getPlayerMaxHp()
-和 getPlayerShield()。
+`players` 使用 `std::vector<PlayerState>` 保存玩家状态。这里直接复用
+BattleState.h 中已经定义的 PlayerState，不另外定义
+PlayerCombatContext，避免重复维护玩家状态字段。
 
-A 在调用 selectIntent() 前，根据当前战斗状态构造
-EnemyContext。该上下文只提供敌人行为判断所需的信息，不直接暴露或允许修改
+EnemyContext 的构造函数接收
+`const std::vector<PlayerState>&`，并将其复制到自身的 `players`
+成员中。因此，行为策略通过 `getPlayers()`
+获得的是上下文内部的只读状态副本，不会通过该接口修改 BattleState
+中的玩家状态。
+
+主要成员函数通过 getter 提供只读访问：
+
+-   `getEnemyId()`：获取敌人实例 ID。
+-   `getCurrentHp()`：获取敌人当前生命值。
+-   `getMaxHp()`：获取敌人最大生命值。
+-   `getShield()`：获取敌人当前护盾。
+-   `getPoison()`：获取敌人当前中毒层数。
+-   `getCurrentRound()`：获取当前回合数。
+-   `getActivePlayerId()`：获取当前行动玩家 ID。
+-   `getPlayers()`：获取所有玩家的只读状态列表。
+
+A 在调用 `selectIntent()` 前，根据当前战斗状态构造
+EnemyContext。该上下文只向敌人行为策略提供决策所需的信息，不允许行为策略直接修改
 BattleState。
+
+例如，具体敌人行为可以遍历
+`context.getPlayers()`，根据玩家生命值、护盾或中毒状态选择攻击目标；也可以通过
+`getActivePlayerId()` 判断当前行动玩家。
 
 ## 11.3 IEnemyBehavior 抽象接口
 
@@ -736,9 +790,9 @@ B 负责实现不同敌人的具体行为策略。
 
 例如：
 
--   GoblinBehavior：普通敌人之一，根据生命值决定攻击或防御。
+-   GoblinBehavior：普通敌人之一，根据自身生命值或玩家状态决定攻击或防御。
 -   SlimeBehavior：另一种普通敌人，采用史莱姆自己的行动规则。
--   BossBehavior：首领行为策略，根据首领机制选择行动。
+-   BossBehavior：首领行为策略，可以根据所有玩家的状态选择单体攻击、群体攻击或其他行动。
 
 项目至少实现两种普通敌人和一种首领。至少一种敌人（例如
 BossBehavior）应根据战斗状态变化改变行动意图，而不是始终返回固定意图。
@@ -756,14 +810,18 @@ selectIntent()，获取敌人当前应采取的行动意图。
 -   多态：不同敌人可以实现不同的 selectIntent()，但 A
     使用相同的接口进行调用。
 -   封装：每种敌人的具体行动判断规则封装在自己的行为类中。
+-   组合：EnemyContext
+    组合保存玩家状态列表，为行为策略提供多人合作战斗所需的信息。
 
 ## 11.5 与 EnemyDefinition 和 EnemyState 的关系
 
 EnemyDefinition 用于保存敌人的基础定义及初始行动意图，EnemyState
 用于保存敌人在战斗过程中的当前状态及当前行动意图。
 
-敌人创建时，A 根据 EnemyDefinition 中的 initialIntent 初始化
-EnemyState。
+敌人创建时，A 可以先使用 EnemyDefinition 中的 initialIntent
+作为默认初始意图；随后根据初始战斗状态构造 EnemyContext，并调用对应的
+IEnemyBehavior 计算实际应使用的意图。最终保存到 EnemyState
+中的意图应与界面展示及后续实际执行保持一致。
 
 在战斗过程中，A 根据当前战斗状态构造 EnemyContext，调用对应的
 IEnemyBehavior 对象，通过 selectIntent() 获取新的 EnemyIntent，并更新
@@ -771,7 +829,10 @@ EnemyState 中的当前行动意图。当玩家操作改变了影响敌人行为
 应在敌人实际执行行动前重新判断意图；如果意图发生变化，应先更新
 EnemyState，再通知 C 刷新界面。
 
-具体的行动效果由 A 的战斗规则模块负责执行。
+对于多人合作战斗，A 构造 EnemyContext
+时应传入当前战斗中的所有玩家状态，以及当前行动玩家 ID。B
+编写的行为策略可以据此选择单个玩家或多个玩家作为行动目标。具体的行动效果和目标合法性检查由
+A 的战斗规则模块负责执行。
 
 因此，三个类的职责分别为：
 
@@ -792,6 +853,8 @@ A 负责：
 -   实现 IBattleController。
 -   实现战斗初始化、回合管理和出牌逻辑。
 -   管理玩家、敌人和牌堆状态。
+-   在构造 EnemyContext 时提供所有合作玩家的当前状态，并负责验证和执行
+    EnemyIntent 中的一个或多个目标。
 -   执行卡牌效果及遗物效果。
 -   产生和处理战斗事件。
 -   调用敌人行为接口，更新敌人行动意图。
@@ -1254,17 +1317,17 @@ A 负责战斗规则的实现，B 负责游戏内容的提供，C 负责冒险�
 
 # 十四、版本说明
 
-  -----------------------------------------------------------------------------------
-  版本    修改内容                                                         状态
-  ------- ---------------------------------------------------------------- ----------
-  V1.0    初步确定九个公共头文件及其职责                                   讨论稿
+  ----------------------------------------------------------------------------------
+  版本   修改内容                                                         状态
+  ------ ---------------------------------------------------------------- ----------
+  V1.0   初步确定九个公共头文件及其职责                                   讨论稿
 
-  V1.1    更新玩家状态跨战斗传递、BattleConfig、PlayerState、BattleEvent   历史版本
-          和 EnemyDefinition 等接口说明，并同步协作规范                    
+  V1.1   更新玩家状态跨战斗传递、BattleConfig、PlayerState、BattleEvent   历史版本
+         和 EnemyDefinition 等接口说明，并同步协作规范                    
 
-  V1.2    更新 PlayerState 卡牌堆数据结构、EnemyState 敌人类型 ID、 更新   接口版
-          EnemyContext 战斗上下文及敌人意图动态更新流程                    
-  -----------------------------------------------------------------------------------
+  V1.2   更新 PlayerState 卡牌堆数据结构、EnemyState 敌人类型 ID、 更新   接口版
+         EnemyContext 战斗上下文及敌人意图动态更新流程                    
+  ----------------------------------------------------------------------------------
 
 正式冻结接口后，应更新版本说明，并以 Git 提交记录作为接口变更依据。
 

@@ -1,6 +1,10 @@
 
 #pragma once
 
+#include <vector>
+
+#include "BattleTypes.h"
+#include "BattleState.h"
 #include "EnemyIntent.h"
 
 
@@ -9,6 +13,9 @@
 class EnemyContext
 {
 private:
+    // 敌人基本信息
+    EnemyId enemyId;
+
     // 敌人自身状态
     int currentHp;
     int maxHp;
@@ -18,33 +25,40 @@ private:
     // 战斗状态
     int currentRound;
 
-    // 玩家状态
-    int playerHp;
-    int playerMaxHp;
-    int playerShield;
+    // 当前行动的玩家 ID
+    PlayerId activePlayerId;
+
+    // 所有玩家的战斗状态
+    std::vector<PlayerState> players;
 
 public:
 
     // 构造函数
     EnemyContext(
+        const EnemyId& enemyId,
         int currentHp,
         int maxHp,
         int shield,
         int poison,
         int currentRound,
-        int playerHp,
-        int playerMaxHp,
-        int playerShield
+        const PlayerId& activePlayerId,
+        const std::vector<PlayerState>& players
     )
-        : currentHp(currentHp),
+        : enemyId(enemyId),
+        currentHp(currentHp),
         maxHp(maxHp),
         shield(shield),
         poison(poison),
         currentRound(currentRound),
-        playerHp(playerHp),
-        playerMaxHp(playerMaxHp),
-        playerShield(playerShield)
+        activePlayerId(activePlayerId),
+        players(players)
     {
+    }
+
+    // 获取敌人实例 ID
+    const EnemyId& getEnemyId() const
+    {
+        return enemyId;
     }
 
     // 获取敌人当前生命值
@@ -59,7 +73,7 @@ public:
         return maxHp;
     }
 
-    // 获取敌人护盾
+    // 获取敌人当前护盾
     int getShield() const
     {
         return shield;
@@ -77,22 +91,16 @@ public:
         return currentRound;
     }
 
-    // 获取玩家当前生命值
-    int getPlayerHp() const
+    // 获取当前行动玩家 ID
+    const PlayerId& getActivePlayerId() const
     {
-        return playerHp;
+        return activePlayerId;
     }
 
-    // 获取玩家最大生命值
-    int getPlayerMaxHp() const
+    // 获取所有玩家的战斗状态
+    const std::vector<PlayerState>& getPlayers() const
     {
-        return playerMaxHp;
-    }
-
-    // 获取玩家当前护盾
-    int getPlayerShield() const
-    {
-        return playerShield;
+        return players;
     }
 };
 
