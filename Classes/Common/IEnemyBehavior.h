@@ -2,7 +2,6 @@
 #pragma once
 
 #include "EnemyIntent.h"
-#include "BattleState.h"
 
 // 敌人行为上下文
 class EnemyContext

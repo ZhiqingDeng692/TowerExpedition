@@ -16,19 +16,16 @@ private:
     PlayerId playerId;
     CharacterId characterId;
 
-    std::vector<CardId> startingDeck;//牌组
-    std::vector<RelicId> relicIds;//遗物
+    std::vector<RelicId> relicIds;  // 初始遗物
 
 public:
     PlayerConfig(
         const PlayerId& playerId,
         const CharacterId& characterId,
-        const std::vector<CardId>& startingDeck,
         const std::vector<RelicId>& relicIds = {}
     )
         : playerId(playerId),
         characterId(characterId),
-        startingDeck(startingDeck),
         relicIds(relicIds)
     {
     }
@@ -41,11 +38,6 @@ public:
     const CharacterId& getCharacterId() const
     {
         return characterId;
-    }
-
-    const std::vector<CardId>& getStartingDeck() const
-    {
-        return startingDeck;
     }
 
     const std::vector<RelicId>& getRelicIds() const
