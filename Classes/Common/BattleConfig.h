@@ -16,8 +16,8 @@ private:
     PlayerId playerId;
     CharacterId characterId;
 
-    std::vector<CardId> startingDeck;
-    std::vector<RelicId> relicIds;
+    std::vector<CardId> startingDeck;//牌组
+    std::vector<RelicId> relicIds;//遗物
 
 public:
     PlayerConfig(
@@ -90,26 +90,18 @@ public:
 class BattleConfig
 {
 private:
-    std::vector<PlayerConfig> players;
     std::vector<EnemyConfig> enemies;
 
     uint32_t randomSeed;
 
 public:
     BattleConfig(
-        const std::vector<PlayerConfig>& players,
         const std::vector<EnemyConfig>& enemies,
         uint32_t randomSeed = 0
     )
-        : players(players),
-        enemies(enemies),
+        : enemies(enemies),
         randomSeed(randomSeed)
     {
-    }
-
-    const std::vector<PlayerConfig>& getPlayers() const
-    {
-        return players;
     }
 
     const std::vector<EnemyConfig>& getEnemies() const
