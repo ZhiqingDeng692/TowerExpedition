@@ -52,3 +52,13 @@
 A 的 fb817a8 公共头文件更新来自队友，不计为 AI 生成。C 本次适配 DemoBattleController.h/.cpp、PrototypeBattleSession.h/.cpp 和对应测试：接收 PlayerState 列表、实现 getPlayerStates、将 PlayerConfig 内容关联从 BattleConfig 中分离，并验证跨战斗的当前生命传递。
 
 新增验证包含 59 生命连续两场保留、42 生命显式初始化、手牌实例大 ID 后续生成不重复、错误输入不覆盖旧状态。正式 A 引擎的临时状态重置和永久牌组绑定方案仍需联调，未由演示控制器代替约定。
+
+## 同日 V1.3 适配
+
+- 合入队友 acd750e，公共头文件未额外修改，队友接口不计为本次 AI 生成。
+- 修改 DemoBattleController.h/.cpp、PrototypeBattleSession.h/.cpp：删除旧 getPlayerStates 调用与独立 PlayerConfig 绑定，使用快照中的角色、完整卡组、遗物和敌人类型；敌人意图显示目标。
+- 演示新战斗保留永久数据，重新初始化临时状态。演示中的弃牌数量改由卡牌实例列表计算；每回合整副发牌仍为占位规则。
+- 扩展 PrototypeBattleSessionTests.cpp，验证跨战斗血量、不同于初始配置的卡组/遗物、临时状态重置、实际弃牌实例、快照名称刷新及多人意图目标。
+- 更新 C 的接口、操作说明和资料链接。完整地图、RunState、奖励页面和正式战斗规则尚未实现。
+
+负责人应能解释：初始牌组来自 CharacterDefinition，冒险中的当前卡组来自 PlayerState.deck；打出一张手牌不能删除永久卡组中的卡牌；新战斗初始化与恢复同一场战斗存档是不同的入口语义。

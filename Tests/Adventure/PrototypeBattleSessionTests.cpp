@@ -32,7 +32,6 @@ public:
         return ActionResult::Failure(ActionError::NotYourTurn, "not-your-turn");
     }
     const BattleState& getState() const override { return snapshot_; }
-    const std::vector<PlayerState>& getPlayerStates() const override { return snapshot_.getPlayers(); }
     bool isFinished() const override { return false; }
 
 private:
@@ -43,11 +42,19 @@ private:
             hand.emplace_back(largeId() + 1, "unknown-content");
         }
         return BattleState(4, localTurn ? "player-one" : "other-player", BattlePhase::PlayerTurn,
-            {PlayerState("other-player", 11, 20, 0, 0, 1, 2, {}, 0, 0, 0),
-             PlayerState("player-one", hp, 93, 12, 3, energy, 9, hand, 12, 8, 2)},
-            {EnemyState("enemy-goblin-b", 9, 35, 4, 5, EnemyIntent(EnemyActionType::ApplyPoison, 4)),
-             EnemyState("enemy-slime-a", 10, 30, 0, 0, EnemyIntent(EnemyActionType::Attack, 17))},
+            {PlayerState("other-player", "warrior", 11, 20, 0, 0, 1, 2, {}, {}, {}, {}, {}, {}),
+             PlayerState("player-one", includeHand ? "warrior" : "unknown-character", hp, 93, 12, 3, energy, 9,
+                {"strike"}, includeHand ? std::vector<RelicId>{"badge", "unknown-relic"} : std::vector<RelicId>{"ring"},
+                hand, pile(12, 100), pile(8, 200), pile(2, 300))},
+            {EnemyState("new-enemy-b", "goblin", 9, 35, 4, 5, EnemyIntent(EnemyActionType::ApplyPoison, 4,
+                {TargetRef(TargetType::Player, "player-one"), TargetRef(TargetType::Player, "other-player")})),
+             EnemyState("new-enemy-a", "slime", 10, 30, 0, 0, EnemyIntent(EnemyActionType::Attack, 17))},
             BattleResultType::None);
+    }
+    static std::vector<CardInstanceState> pile(int count, CardInstanceId firstId) {
+        std::vector<CardInstanceState> result;
+        for (int i = 0; i < count; ++i) result.emplace_back(firstId + i, "strike");
+        return result;
     }
     BattleState snapshot_{0, "", BattlePhase::NotStarted, {}, {}, BattleResultType::None};
 };
@@ -56,7 +63,7 @@ void checkAdapterBoundary() {
     auto content = createDemoContentProvider();
     auto recording = new RecordingController();
     BattlePresentationSession adapter(std::unique_ptr<IBattleController>(recording), content,
-                                     createDemoBattleConfig(), createDemoPlayerStates(), createDemoPlayerConfigs(), "player-one");
+                                     createDemoBattleConfig(), createDemoPlayerStates(), "player-one");
     assert(recording->receivedInitialPlayers.size() == 1);
     assert(recording->receivedInitialPlayers.front().getHp() == 62);
     const auto initial = adapter.state();
@@ -67,6 +74,10 @@ void checkAdapterBoundary() {
     assert(!initial.hand[1].available);
     assert(initial.enemies[0].name == content->findEnemy("goblin")->getName());
     assert(initial.enemies[0].intent.find("4") != std::string::npos);
+    assert(initial.enemies[0].intent.find(u8"你") != std::string::npos);
+    assert(initial.enemies[0].intent.find("other-player") != std::string::npos);
+    assert(initial.playerName == content->findCharacter("warrior")->getName());
+    assert(initial.relicNames.find("unknown-relic") != std::string::npos);
 
     BattleAction action;
     action.playerId = initial.localPlayerId;
@@ -77,8 +88,10 @@ void checkAdapterBoundary() {
     assert(recording->receivedPlayer == "player-one");
     assert(recording->receivedCard == RecordingController::largeId());
     assert(recording->receivedTarget.getType() == TargetType::Enemy);
-    assert(recording->receivedTarget.getId() == "enemy-goblin-b");
+    assert(recording->receivedTarget.getId() == "new-enemy-b");
     assert(adapter.state().hp == 30 && adapter.state().energy == 2 && adapter.state().hand.empty());
+    assert(adapter.state().playerName == "unknown-character");
+    assert(adapter.state().relicNames == content->findRelic("ring")->getName());
     assert(initial.hp == 41 && initial.hand.size() == 2);  // Owned copy survived snapshot replacement.
 
     action.type = ActionType::EndTurn;
@@ -127,7 +140,7 @@ void expectUnchanged(const BattleViewState& before, const BattleViewState& after
 int main() {
     checkAdapterBoundary();
     auto content = createDemoContentProvider();
-    DemoBattleController fixture(content, createDemoPlayerConfigs());
+    DemoBattleController fixture(content);
     IBattleController& publicController = fixture;
     assert(publicController.playCard("player-one", 123, TargetRef()).getError() == ActionError::BattleNotStarted);
     assert(publicController.startBattle(createDemoBattleConfig(), createDemoPlayerStates()).isSuccess());
@@ -138,25 +151,55 @@ int main() {
 
     // A battle's output states can now initialize the next battle without losing HP.
     assert(publicController.endTurn("player-one").isSuccess());
-    const auto carriedPlayers = publicController.getPlayerStates();
-    assert(carriedPlayers.front().getHp() == 59);
+    const auto carriedPlayers = publicController.getState().getPlayers();
+    assert(carriedPlayers.front().getHp() == 54);
     assert(publicController.startBattle(createDemoBattleConfig(), carriedPlayers).isSuccess());
-    assert(publicController.getPlayerStates().front().getHp() == 59);
-    assert(carriedPlayers.front().getHp() == 59);  // Caller owns an independent copy.
-    const auto beforeInvalidStart = publicController.getPlayerStates();
+    assert(publicController.getState().getPlayers().front().getHp() == 54);
+    assert(carriedPlayers.front().getHp() == 54);  // Caller owns an independent copy.
+    const auto beforeInvalidStart = publicController.getState().getPlayers();
     assert(!publicController.startBattle(createDemoBattleConfig(), {}).isSuccess());
-    assert(publicController.getPlayerStates().front().getHp() == beforeInvalidStart.front().getHp());
+    assert(publicController.getState().getPlayers().front().getHp() == beforeInvalidStart.front().getHp());
 
-    const std::vector<PlayerState> supplied = {PlayerState("player-one", 42, 95, 4, 2, 1, 5,
-        {CardInstanceState((CardInstanceId(1) << 50), "guard")}, 9, 3, 2)};
+    // Model a between-battle reward: the current deck/relics differ from the defaults.
+    const std::vector<CardId> rewardedDeck = {"guard", "strike", "heavy", "guard"};
+    const std::vector<RelicId> rewardedRelics = {"ring"};
+    const std::vector<PlayerState> supplied = {PlayerState("player-one", "warrior", 42, 95, 4, 2, 1, 5,
+        rewardedDeck, rewardedRelics, {CardInstanceState((CardInstanceId(1) << 50), "charged")},
+        {CardInstanceState(90, "charged")}, {CardInstanceState(91, "charged")}, {CardInstanceState(92, "charged")})};
     assert(publicController.startBattle(createDemoBattleConfig(), supplied).isSuccess());
-    assert(publicController.getPlayerStates().front().getHp() == 42);
-    assert(publicController.getPlayerStates().front().getMaxHp() == 95);
-    assert(publicController.getPlayerStates().front().getPoison() == 2);
-    assert(publicController.getPlayerStates().front().getMaxEnergy() == 5);
-    assert(publicController.getPlayerStates().front().getHand()[0].getInstanceId() == (CardInstanceId(1) << 50));
+    const auto started = publicController.getState().getPlayers().front();
+    assert(started.getHp() == 42 && started.getMaxHp() == 95);
+    assert(started.getCharacterId() == "warrior");
+    assert(started.getDeck() == rewardedDeck && started.getRelics() == rewardedRelics);
+    assert(started.getShield() == 0 && started.getPoison() == 0);
+    assert(started.getMaxEnergy() == 5 && started.getEnergy() == 5);
+    assert(started.getDrawPile().empty() && started.getDiscardPile().empty() && started.getExhaustPile().empty());
+    assert(started.getHand().size() == rewardedDeck.size());
+    for (std::size_t i = 0; i < rewardedDeck.size(); ++i) {
+        assert(started.getHand()[i].getCardId() == rewardedDeck[i]);
+        assert(started.getHand()[i].getInstanceId() != supplied.front().getHand().front().getInstanceId());
+    }
+    assert(publicController.playCard("player-one", started.getHand()[0].getInstanceId(),
+        TargetRef(TargetType::Player, "player-one")).isSuccess());
+    const auto afterGuard = publicController.getState().getPlayers().front();
+    assert(afterGuard.getDiscardPileCount() == 1);
+    assert(afterGuard.getDiscardPile().front().getInstanceId() == started.getHand()[0].getInstanceId());
+    assert(afterGuard.getDeck() == rewardedDeck);  // Playing does not delete from the persistent deck.
     assert(publicController.endTurn("player-one").isSuccess());
-    assert(publicController.getPlayerStates().front().getHand()[0].getInstanceId() > (CardInstanceId(1) << 50));
+    const auto nextPlayers = publicController.getState().getPlayers();
+    assert(publicController.startBattle(createDemoBattleConfig(), nextPlayers).isSuccess());
+    const auto second = publicController.getState().getPlayers().front();
+    assert(second.getHp() == nextPlayers.front().getHp());
+    assert(second.getDeck() == rewardedDeck && second.getRelics() == rewardedRelics);
+    assert(second.getHand().front().getInstanceId() > nextPlayers.front().getHand().back().getInstanceId());
+    assert(second.getDiscardPile().empty());
+
+    // Adapter display must also use the updated PlayerState, not initial PlayerConfig.
+    BattlePresentationSession rewarded(std::unique_ptr<IBattleController>(new DemoBattleController(content)),
+        content, createDemoBattleConfig(), nextPlayers, "player-one");
+    assert(rewarded.state().hp == nextPlayers.front().getHp());
+    assert(rewarded.state().hand.size() == rewardedDeck.size());
+    assert(rewarded.state().relicNames == content->findRelic("ring")->getName());
 
     auto session = createDemoBattleSession();
     auto& demo = *session;
@@ -191,7 +234,7 @@ int main() {
 
     const CardInstanceId guardId = demo.state().hand[0].instanceId;
     assert(demo.submit(play(demo, guardId, "player-one")).accepted);
-    assert(demo.state().shield == 10);
+    assert(demo.state().shield == 5);
     const CardInstanceId oldId = demo.state().hand[0].instanceId;
     assert(demo.submit(endTurn(demo)).accepted);
     assert(demo.state().turn == 2 && demo.state().energy == 3);
@@ -231,5 +274,6 @@ int main() {
         assert(demo.submit(endTurn(demo)).accepted);
     }
     assert(demo.state().finished && !demo.state().victory && demo.state().hp == 0);
-    std::cout << "Prototype session checks passed: rejected actions, stale IDs, shield, reset, victory, defeat.\n";
+    std::cout << "Prototype session checks passed: V1.3 mapping, persistent HP/deck/relics, temporary reset, "
+        "rejected actions, stale IDs, shield, reset, victory, defeat.\n";
 }

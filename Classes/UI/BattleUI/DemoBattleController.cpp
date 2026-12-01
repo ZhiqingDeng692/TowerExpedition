@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <map>
-#include <limits>
 #include <set>
 
 namespace tower {
@@ -54,48 +53,42 @@ BattleConfig createDemoBattleConfig() {
 }
 
 std::vector<PlayerConfig> createDemoPlayerConfigs() {
-    return {PlayerConfig("player-one", "warrior",
-        {"strike", "guard", "heavy", "charged", "strike", "guard", "tactical", "strike"}, {"badge", "ring"})};
+    return {PlayerConfig("player-one", "warrior", {"badge", "ring"})};
 }
 
 std::vector<PlayerState> createDemoPlayerStates() {
-    return {PlayerState("player-one", 62, 80, 5, 0, 3, 3, {}, 5, 0, 0)};
+    const auto content = createDemoContentProvider();
+    const auto config = createDemoPlayerConfigs().front();
+    const auto* character = content->findCharacter(config.getCharacterId());
+    return {PlayerState(config.getPlayerId(), config.getCharacterId(), 62, character->getMaxHp(),
+        0, 0, character->getMaxEnergy(), character->getMaxEnergy(), character->getStartingDeck(),
+        config.getRelicIds(), {}, {}, {}, {})};
 }
 
-DemoBattleController::DemoBattleController(std::shared_ptr<const IBattleContentProvider> content,
-    const std::vector<PlayerConfig>& playerConfigs)
-    : content_(std::move(content)), playerConfigs_(playerConfigs) {}
+DemoBattleController::DemoBattleController(std::shared_ptr<const IBattleContentProvider> content)
+    : content_(std::move(content)) {}
 
 ActionResult DemoBattleController::startBattle(const BattleConfig& config, const std::vector<PlayerState>& players) {
     if (!content_ || players.size() != 1 || config.getEnemies().empty()) {
         return ActionResult::Failure(ActionError::InvalidPlayer, u8"演示控制器需要一个玩家和至少一个敌人。");
     }
     const auto& incoming = players.front();
-    const auto metadata = std::find_if(playerConfigs_.begin(), playerConfigs_.end(),
-        [&incoming](const PlayerConfig& value) { return value.getPlayerId() == incoming.getPlayerId(); });
-    if (metadata == playerConfigs_.end() || incoming.getMaxHp() <= 0 || incoming.getHp() <= 0 ||
-        incoming.getHp() > incoming.getMaxHp() || incoming.getMaxEnergy() < 0 || incoming.getEnergy() < 0 ||
-        incoming.getEnergy() > incoming.getMaxEnergy() || incoming.getShield() < 0 || incoming.getPoison() < 0 ||
-        incoming.getDrawPileCount() < 0 || incoming.getDiscardPileCount() < 0 || incoming.getExhaustPileCount() < 0) {
+    if (incoming.getMaxHp() <= 0 || incoming.getHp() <= 0 ||
+        incoming.getHp() > incoming.getMaxHp() || incoming.getMaxEnergy() < 0) {
         return ActionResult::Failure(ActionError::InvalidPlayer, u8"传入的玩家状态或演示内容关联无效。");
     }
-    const auto& player = *metadata;
-    const auto* character = content_->findCharacter(player.getCharacterId());
-    if (player.getPlayerId().empty() || !character || player.getStartingDeck().empty()) {
+    const auto* character = content_->findCharacter(incoming.getCharacterId());
+    if (incoming.getPlayerId().empty() || !character || incoming.getDeck().empty()) {
         return ActionResult::Failure(ActionError::InvalidPlayer, u8"演示玩家或角色配置不完整。");
     }
-    for (const auto& id : player.getStartingDeck()) {
+    for (const auto& id : incoming.getDeck()) {
         const auto* card = content_->findCard(id);
         if (!card || card->getCost() < 0) return ActionResult::Failure(ActionError::CardNotFound, u8"演示卡牌配置无效。");
     }
-    std::set<CardInstanceId> instanceIds;
-    CardInstanceId nextId = nextId_;
-    for (const auto& instance : incoming.getHand()) {
-        if (!content_->findCard(instance.getCardId()) || instance.getInstanceId() == std::numeric_limits<CardInstanceId>::max() ||
-            !instanceIds.insert(instance.getInstanceId()).second) {
-            return ActionResult::Failure(ActionError::CardNotFound, u8"传入手牌的定义或实例 ID 无效。");
+    for (const auto& id : incoming.getRelics()) {
+        if (!content_->findRelic(id)) {
+            return ActionResult::Failure(ActionError::InvalidPlayer, u8"找不到传入的遗物定义。");
         }
-        nextId = std::max(nextId, instance.getInstanceId() + 1);
     }
     std::vector<DemoEnemy> enemies;
     std::set<EnemyId> ids;
@@ -106,31 +99,35 @@ ActionResult DemoBattleController::startBattle(const BattleConfig& config, const
         }
         DemoEnemy enemy;
         enemy.id = entry.getEnemyId();
+        enemy.typeId = entry.getEnemyTypeId();
         enemy.maxHp = definition->getMaxHp();
         enemy.hp = entry.getEnemyTypeId() == "slime" ? std::min(22, enemy.maxHp) : enemy.maxHp;
         enemy.poison = entry.getEnemyTypeId() == "slime" ? 2 : 0;  // Display only.
-        enemy.intent = definition->getInitialIntent();
+        const auto& initialIntent = definition->getInitialIntent();
+        // This fixture has one player. Formal target selection belongs to A/B.
+        enemy.intent = EnemyIntent(initialIntent.getType(), initialIntent.getValue(),
+            {TargetRef(initialIntent.getType() == EnemyActionType::Defend ? TargetType::Enemy : TargetType::Player,
+                initialIntent.getType() == EnemyActionType::Defend ? enemy.id : incoming.getPlayerId())});
         enemies.push_back(enemy);
     }
-    playerId_ = player.getPlayerId();
+    playerId_ = incoming.getPlayerId();
+    characterId_ = incoming.getCharacterId();
+    relics_ = incoming.getRelics();
     maxHp_ = incoming.getMaxHp();
     hp_ = incoming.getHp();
     maxEnergy_ = incoming.getMaxEnergy();
-    energy_ = incoming.getEnergy();
-    shield_ = incoming.getShield();
-    poison_ = incoming.getPoison();
-    drawCount_ = incoming.getDrawPileCount();
-    discard_ = incoming.getDiscardPileCount();
-    exhaustCount_ = incoming.getExhaustPileCount();
+    // New encounter, not resume: discard the previous battle's temporary state.
+    energy_ = maxEnergy_;
+    shield_ = 0;
+    poison_ = 0;
+    discardPile_.clear();
     round_ = 1;
     phase_ = BattlePhase::PlayerTurn;
     result_ = BattleResultType::None;
-    deck_ = player.getStartingDeck();
+    deck_ = incoming.getDeck();
     enemies_ = std::move(enemies);
-    hand_ = incoming.getHand();
-    nextId_ = nextId;
-    // An empty input hand starts the existing display fixture, not a real deck system.
-    if (hand_.empty()) dealDemoHand();
+    // Deal the whole persistent deck for display/pagination, not real draw rules.
+    dealDemoHand();
     publish();
     return ActionResult::Success(u8"演示开始：通过公共战斗接口操作。");
 }
@@ -142,11 +139,12 @@ void DemoBattleController::dealDemoHand() {
 
 void DemoBattleController::publish() {
     std::vector<PlayerState> players;
-    players.emplace_back(playerId_, hp_, maxHp_, shield_, poison_, energy_, maxEnergy_, hand_,
-                         drawCount_, discard_, exhaustCount_);
+    players.emplace_back(playerId_, characterId_, hp_, maxHp_, shield_, poison_, energy_, maxEnergy_,
+                         deck_, relics_, hand_, std::vector<CardInstanceState>{}, discardPile_,
+                         std::vector<CardInstanceState>{});
     std::vector<EnemyState> enemies;
     for (const auto& enemy : enemies_) {
-        enemies.emplace_back(enemy.id, enemy.hp, enemy.maxHp, enemy.shield, enemy.poison, enemy.intent);
+        enemies.emplace_back(enemy.id, enemy.typeId, enemy.hp, enemy.maxHp, enemy.shield, enemy.poison, enemy.intent);
     }
     snapshot_ = BattleState(round_, playerId_, phase_, players, enemies, result_);
 }
@@ -202,8 +200,8 @@ ActionResult DemoBattleController::playCard(const PlayerId& playerId, CardInstan
             shield_ += effect.getValue();
         }
     }
+    discardPile_.push_back(*instance);
     hand_.erase(instance);
-    ++discard_;
     if (std::all_of(enemies_.begin(), enemies_.end(), [](const DemoEnemy& value) { return value.hp == 0; })) {
         phase_ = BattlePhase::Finished;
         result_ = BattleResultType::Victory;
@@ -225,7 +223,8 @@ ActionResult DemoBattleController::endTurn(const PlayerId& playerId) {
             enemy.shield += enemy.intent.getValue();
         }
     }
-    discard_ += static_cast<int>(hand_.size());
+    discardPile_.insert(discardPile_.end(), hand_.begin(), hand_.end());
+    hand_.clear();
     if (hp_ == 0) {
         phase_ = BattlePhase::Finished;
         result_ = BattleResultType::Defeat;
@@ -240,7 +239,6 @@ ActionResult DemoBattleController::endTurn(const PlayerId& playerId) {
 }
 
 const BattleState& DemoBattleController::getState() const { return snapshot_; }
-const std::vector<PlayerState>& DemoBattleController::getPlayerStates() const { return snapshot_.getPlayers(); }
 bool DemoBattleController::isFinished() const { return phase_ == BattlePhase::Finished; }
 
 }  // namespace prototype

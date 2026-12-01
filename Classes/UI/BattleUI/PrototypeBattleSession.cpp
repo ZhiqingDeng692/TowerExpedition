@@ -37,10 +37,9 @@ ActionFeedback feedback(bool accepted, const std::string& message) {
 
 BattlePresentationSession::BattlePresentationSession(std::unique_ptr<IBattleController> controller,
     std::shared_ptr<const IBattleContentProvider> content, const BattleConfig& config,
-    const std::vector<PlayerState>& initialPlayers, const std::vector<PlayerConfig>& playerConfigs,
-    const PlayerId& localPlayerId)
+    const std::vector<PlayerState>& initialPlayers, const PlayerId& localPlayerId)
     : controller_(std::move(controller)), content_(std::move(content)), config_(config),
-      initialPlayers_(initialPlayers), playerConfigs_(playerConfigs), localPlayerId_(localPlayerId) {
+      initialPlayers_(initialPlayers), localPlayerId_(localPlayerId) {
     if (!controller_ || !content_) throw std::invalid_argument("Battle adapter needs controller and content");
     reset();
 }
@@ -61,20 +60,17 @@ void BattlePresentationSession::refresh() {
     state_.enemies.clear();
     state_.playerName = localPlayerId_;
     state_.relicNames.clear();
-    for (const auto& config : playerConfigs_) {
-        if (config.getPlayerId() != localPlayerId_) continue;
-        const auto* character = content_->findCharacter(config.getCharacterId());
-        if (character) state_.playerName = character->getName();
-        for (const auto& id : config.getRelicIds()) {
+    bool foundLocal = false;
+    for (const auto& player : snapshot.getPlayers()) {
+        if (player.getPlayerId() != localPlayerId_) continue;
+        foundLocal = true;
+        const auto* character = content_->findCharacter(player.getCharacterId());
+        state_.playerName = character ? character->getName() : player.getCharacterId();
+        for (const auto& id : player.getRelics()) {
             const auto* relic = content_->findRelic(id);
             if (!state_.relicNames.empty()) state_.relicNames += " / ";
             state_.relicNames += relic ? relic->getName() : id;
         }
-    }
-    bool foundLocal = false;
-    for (const auto& player : controller_->getPlayerStates()) {
-        if (player.getPlayerId() != localPlayerId_) continue;
-        foundLocal = true;
         state_.hp = player.getHp();
         state_.maxHp = player.getMaxHp();
         state_.shield = player.getShield();
@@ -115,16 +111,24 @@ void BattlePresentationSession::refresh() {
         EnemyViewData view;
         view.id = enemy.getEnemyId();
         view.name = view.id;
-        for (const auto& config : config_.getEnemies()) {
-            if (config.getEnemyId() != view.id) continue;
-            const auto* definition = content_->findEnemy(config.getEnemyTypeId());
-            if (definition) view.name = definition->getName();
-        }
+        const auto* definition = content_->findEnemy(enemy.getEnemyTypeId());
+        if (definition) view.name = definition->getName();
         view.hp = enemy.getHp();
         view.maxHp = enemy.getMaxHp();
         view.shield = enemy.getShield();
         view.poison = enemy.getPoison();
         view.intent = intentText(enemy.getIntent());
+        if (enemy.getIntent().hasTargets()) {
+            view.intent += u8" → ";
+            bool first = true;
+            for (const auto& target : enemy.getIntent().getTargets()) {
+                if (!first) view.intent += " / ";
+                first = false;
+                if (target.getType() == TargetType::Player && target.getId() == localPlayerId_) view.intent += u8"你";
+                else if (target.getType() == TargetType::Enemy && target.getId() == enemy.getEnemyId()) view.intent += u8"自身";
+                else view.intent += target.getId();
+            }
+        }
         state_.enemies.push_back(view);
     }
 }
@@ -158,10 +162,9 @@ ActionFeedback BattlePresentationSession::submit(const BattleAction& action) {
 
 std::unique_ptr<IBattlePresentationSession> createDemoBattleSession() {
     auto content = createDemoContentProvider();
-    const auto playerConfigs = createDemoPlayerConfigs();
-    std::unique_ptr<IBattleController> controller(new DemoBattleController(content, playerConfigs));
+    std::unique_ptr<IBattleController> controller(new DemoBattleController(content));
     return std::unique_ptr<IBattlePresentationSession>(new BattlePresentationSession(
-        std::move(controller), content, createDemoBattleConfig(), createDemoPlayerStates(), playerConfigs, "player-one"));
+        std::move(controller), content, createDemoBattleConfig(), createDemoPlayerStates(), "player-one"));
 }
 
 }  // namespace prototype
