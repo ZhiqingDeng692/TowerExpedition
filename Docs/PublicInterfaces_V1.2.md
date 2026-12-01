@@ -1,7 +1,7 @@
 # TowerExpedition 公共接口说明文档
 
 **项目名称：** TowerExpedition（尖塔远征）\
-**文档版本：** V1.1（正式接口版）\
+**文档版本：** V1.2（更新接口版）\
 **适用范围：** A、B、C、D 四个开发模块\
 **存放位置：** `Docs/PublicInterfaces.md`
 
@@ -253,33 +253,38 @@ A 负责维护真正的战斗数据，并向 C、D 提供只读状态信息。
 
 主要成员：
 
-  成员               含义
-  ------------------ --------------------------------------
-  playerId           玩家 ID
-  characterId        玩家选择的角色 ID
-  hp                 当前生命值
-  maxHp              最大生命值
-  shield             当前护盾
-  poison             中毒层数
-  energy             当前能量
-  maxEnergy          最大能量
-  deck               玩家当前完整卡组，以 CardId 列表保存
-  relics             玩家当前拥有的遗物 ID 列表
-  hand               当前手牌
-  drawPileCount      抽牌堆数量
-  discardPileCount   弃牌堆数量
-  exhaustPileCount   消耗堆数量
+  成员          含义
+  ------------- --------------------------------------
+  playerId      玩家 ID
+  characterId   玩家选择的角色 ID
+  hp            当前生命值
+  maxHp         最大生命值
+  shield        当前护盾
+  poison        中毒层数
+  energy        当前能量
+  maxEnergy     最大能量
+  deck          玩家当前完整卡组，以 CardId 列表保存
+  relics        玩家当前拥有的遗物 ID 列表
+  hand          当前手牌，保存 CardInstanceState
+  drawPile      抽牌堆，保存 CardInstanceState
+  discardPile   弃牌堆，保存 CardInstanceState
+  exhaustPile   消耗堆，保存 CardInstanceState
 
 主要成员函数：
 
 通过 getter 获取玩家 ID、角色
-ID、生命值、护盾、中毒、能量、完整卡组、遗物、手牌及各牌堆数量。
+ID、生命值、护盾、中毒、能量、完整卡组、遗物，以及手牌、抽牌堆、弃牌堆和消耗堆中的卡牌实例。还可以通过
+getDrawPileCount()、getDiscardPileCount() 和 getExhaustPileCount()
+获取三个牌堆的数量。
+
+hand、drawPile、discardPile 和 exhaustPile 均使用 CardInstanceState
+列表保存实际卡牌实例，而不只是保存数量。CardInstanceState 同时记录
+CardInstanceId 和 CardId，因此可以区分同一种卡牌的不同实例。
 
 其中 playerId、characterId、hp、maxHp、deck 和 relics
 等信息由游戏流程模块在不同战斗之间保存和传递；shield、poison、energy、hand
-及牌堆数量等战斗状态由 A
-按战斗规则管理。抽牌堆、弃牌堆和消耗堆的具体卡牌实例由战斗核心内部管理，PlayerState
-对外提供对应数量。
+及各牌堆内容由 A 按战斗规则管理。具体哪些临时状态在新战斗开始时重置，由
+A 按游戏规则实现。
 
 ## 5.4 EnemyState 类
 
@@ -287,18 +292,20 @@ ID、生命值、护盾、中毒、能量、完整卡组、遗物、手牌及各
 
 主要成员：
 
-  成员      含义
-  --------- --------------
-  enemyId   敌人实例 ID
-  hp        当前生命值
-  maxHp     最大生命值
-  shield    当前护盾
-  poison    中毒层数
-  intent    当前行动意图
+  成员          含义
+  ------------- --------------
+  enemyId       敌人实例 ID
+  enemyTypeId   敌人类型 ID
+  hp            当前生命值
+  maxHp         最大生命值
+  shield        当前护盾
+  poison        中毒层数
+  intent        当前行动意图
 
 主要成员函数：
 
--   getEnemyId()：获取敌人 ID。
+-   getEnemyId()：获取敌人实例 ID。
+-   getEnemyTypeId()：获取敌人类型 ID。
 -   getHp()：获取当前生命值。
 -   getMaxHp()：获取最大生命值。
 -   getShield()：获取当前护盾。
@@ -426,13 +433,13 @@ A 编写具体的 BattleEngine 类继承该接口，并实现全部纯虚函数�
 
 ## 7.3 接口函数
 
-  函数            参数                         作用               返回值
-  --------------- ---------------------------- ------------------ --------------------
-  startBattle()   BattleConfig、玩家状态列表   开始战斗           ActionResult
-  playCard()      玩家 ID、卡牌实例 ID、目标   使用卡牌           ActionResult
-  endTurn()       玩家 ID                      结束当前玩家回合   ActionResult
-  getState()      无                           获取当前战斗状态   const BattleState&
-  isFinished()    无                           判断战斗是否结束   bool
+  函数            参数                            作用               返回值
+  --------------- ------------------------------- ------------------ --------------------
+  startBattle()   BattleConfig、玩家状态列表      开始战斗           ActionResult
+  playCard()      玩家 ID、CardInstanceId、目标   使用卡牌           ActionResult
+  endTurn()       玩家 ID                         结束当前玩家回合   ActionResult
+  getState()      无                              获取当前战斗状态   const BattleState&
+  isFinished()    无                              判断战斗是否结束   bool
 
 ## 7.4 使用示例
 
@@ -665,9 +672,12 @@ EnemyIntent intent(
 
 ## 10.4 与 EnemyState 的关系
 
-EnemyState 通过组合 EnemyIntent 保存敌人当前的行动意图。
+EnemyState 通过 enemyId 区分战斗中的敌人实例，通过 enemyTypeId
+标识敌人所属类型，并通过组合 EnemyIntent 保存敌人当前的行动意图。
 
-C 通过 EnemyState 获取当前意图并显示在战斗界面中。
+C 通过 EnemyState
+获取当前意图并显示在战斗界面中。若玩家操作可能改变敌人意图，C
+应在收到战斗状态更新后刷新显示；刷新必须发生在敌人实际执行新意图之前。
 
 A 负责根据意图执行对应的战斗规则。
 
@@ -690,15 +700,24 @@ B 负责实现不同敌人的具体行为策略，A
 
 当前包含：
 
--   currentHp：敌人当前生命值。
--   maxHp：敌人最大生命值。
+  成员           含义
+  -------------- ------------------
+  currentHp      敌人当前生命值
+  maxHp          敌人最大生命值
+  shield         敌人当前护盾
+  poison         敌人当前中毒层数
+  currentRound   当前回合数
+  playerHp       玩家当前生命值
+  playerMaxHp    玩家最大生命值
+  playerShield   玩家当前护盾
 
-主要成员函数：
+主要成员函数通过 getter 提供上述数据的只读访问，包括
+getCurrentHp()、getMaxHp()、getShield()、getPoison()、getCurrentRound()、getPlayerHp()、getPlayerMaxHp()
+和 getPlayerShield()。
 
--   getCurrentHp()：获取敌人当前生命值。
--   getMaxHp()：获取敌人最大生命值。
-
-后续如有需要，可以由 A、B 协商增加其他上下文信息。
+A 在调用 selectIntent() 前，根据当前战斗状态构造
+EnemyContext。该上下文只提供敌人行为判断所需的信息，不直接暴露或允许修改
+BattleState。
 
 ## 11.3 IEnemyBehavior 抽象接口
 
@@ -717,9 +736,12 @@ B 负责实现不同敌人的具体行为策略。
 
 例如：
 
--   GoblinBehavior：根据生命值决定攻击或防御。
--   SlimeBehavior：采用史莱姆自己的行动规则。
--   BossBehavior：根据首领机制选择行动。
+-   GoblinBehavior：普通敌人之一，根据生命值决定攻击或防御。
+-   SlimeBehavior：另一种普通敌人，采用史莱姆自己的行动规则。
+-   BossBehavior：首领行为策略，根据首领机制选择行动。
+
+项目至少实现两种普通敌人和一种首领。至少一种敌人（例如
+BossBehavior）应根据战斗状态变化改变行动意图，而不是始终返回固定意图。
 
 ## 11.4 面向对象设计
 
@@ -743,8 +765,11 @@ EnemyDefinition 用于保存敌人的基础定义及初始行动意图，EnemySt
 敌人创建时，A 根据 EnemyDefinition 中的 initialIntent 初始化
 EnemyState。
 
-在战斗过程中，A 调用对应的 IEnemyBehavior 对象，通过 selectIntent()
-获取新的 EnemyIntent，并更新 EnemyState 中的当前行动意图。
+在战斗过程中，A 根据当前战斗状态构造 EnemyContext，调用对应的
+IEnemyBehavior 对象，通过 selectIntent() 获取新的 EnemyIntent，并更新
+EnemyState 中的当前行动意图。当玩家操作改变了影响敌人行为判断的状态时，A
+应在敌人实际执行行动前重新判断意图；如果意图发生变化，应先更新
+EnemyState，再通知 C 刷新界面。
 
 具体的行动效果由 A 的战斗规则模块负责执行。
 
@@ -790,7 +815,7 @@ C 负责：
 -   组装 BattleConfig。
 -   通过 IBattleController 提交战斗操作。
 -   通过 BattleState 获取战斗状态。
--   显示玩家状态、敌人状态、卡牌和行动意图。
+-   显示玩家状态、敌人状态、卡牌和行动意图；当玩家操作导致敌人意图变化时，在敌人实际执行前刷新显示。
 -   根据 ActionResult 提供操作反馈。
 -   处理战斗奖励和下一场战斗。
 
@@ -974,7 +999,7 @@ B 负责实现不同敌人的具体行为类。
 
 各行为类继承 IEnemyBehavior，并重写 selectIntent()。
 
-不同敌人可以根据生命值、回合数或其他战斗条件选择不同的行动意图。
+不同敌人可以根据自身生命值、护盾、中毒状态、当前回合数以及玩家生命值和护盾等战斗条件选择不同的行动意图。至少应提供两种普通敌人和一种首领的具体行为策略；至少一种敌人应能根据战斗状态变化改变行动意图。
 
 ### （3）BattleEvents.h
 
@@ -1054,7 +1079,9 @@ C 根据 ActionResult 判断玩家操作是否成功。
 ### （5）EnemyIntent.h
 
 C 通过 EnemyState 获取
-EnemyIntent，并根据行动类型和数值显示敌人的行动预告。
+EnemyIntent，并根据行动类型和数值显示敌人的行动预告。玩家操作导致敌人意图变化时，C
+应读取更新后的 BattleState
+并及时刷新界面，确保行动预告与随后实际执行的行动一致。
 
 例如，敌人准备造成 8 点伤害时，在界面上显示攻击图标和伤害数值。
 
@@ -1137,18 +1164,25 @@ D
 8.  A 返回 ActionResult。
 9.  C 根据操作结果显示反馈，并通过 BattleState 更新界面。
 
-### （3）敌人行动流程
+### （3）敌人行动意图与执行流程
 
-1.  A 开始处理敌人回合。
-2.  A 通过 IBattleContentProvider 的 findEnemyBehavior()
-    获取敌人行为策略。
-3.  A 创建 EnemyContext，传入敌人当前生命值和最大生命值。
-4.  A 调用 IEnemyBehavior 的 selectIntent()。
-5.  B 实现的具体行为类根据规则返回 EnemyIntent。
-6.  A 更新 EnemyState 中的当前行动意图。
-7.  C 通过 BattleState 获取敌人行动意图并显示在界面上。
-8.  A 根据 EnemyIntent 执行对应的攻击、防御或其他效果。
+1.  A 在需要确定敌人意图时，通过 IBattleContentProvider 的
+    findEnemyBehavior() 获取对应的行为策略。
+2.  A 根据当前战斗状态创建
+    EnemyContext，传入敌人生命值、护盾、中毒状态、当前回合数以及玩家生命值和护盾等信息。
+3.  A 调用 IEnemyBehavior 的 selectIntent()。
+4.  B 实现的具体行为类根据规则返回 EnemyIntent。
+5.  A 将返回的 EnemyIntent 保存到 EnemyState。
+6.  C 通过 BattleState
+    获取当前意图，并在界面上显示敌人的下一步行动及其关键数值或效果。
+7.  如果玩家在本回合的操作改变了影响敌人行为判断的状态，A 应重新构造
+    EnemyContext 并重新调用 selectIntent()。如果意图发生变化，A 先更新
+    EnemyState，再使 C 在敌人实际行动前刷新界面。
+8.  敌人行动阶段，A 执行 EnemyState
+    中当前已确定并展示的意图，保证实际执行内容与玩家看到的预告一致。
 9.  A 更新战斗状态，并判断战斗是否结束。
+
+说明：不应每帧无条件重新计算意图。应在相关战斗状态发生变化时重新判断；实际执行时使用已经确定并展示的意图，避免显示内容与执行结果不一致。
 
 ### （4）遗物触发流程
 
@@ -1182,17 +1216,17 @@ D
 
 ## 13.8 接口实现与调用关系总结
 
-  ---------------------------------------------------------------------------------------------------------------------------------------------------
-  成员       主要实现内容                                                   主要调用内容
-  ---------- -------------------------------------------------------------- -------------------------------------------------------------------------
-  A          IBattleController、战斗状态维护、事件处理及战斗规则            IBattleContentProvider、IEnemyBehavior
+  -----------------------------------------------------------------------------------------------------------------------------------------------
+  成员   主要实现内容                                                   主要调用内容
+  ------ -------------------------------------------------------------- -------------------------------------------------------------------------
+  A      IBattleController、战斗状态维护、事件处理及战斗规则            IBattleContentProvider、IEnemyBehavior
 
-  B          IBattleContentProvider、具体敌人行为类、角色及卡牌等内容定义   BattleTypes、BattleEvents、EnemyIntent 等公共类型
+  B      IBattleContentProvider、具体敌人行为类、角色及卡牌等内容定义   BattleTypes、BattleEvents、EnemyIntent 等公共类型
 
-  C          冒险流程、界面及战斗交互                                       IBattleController、BattleConfig、BattleState、ActionResult、EnemyIntent
+  C      冒险流程、界面及战斗交互                                       IBattleController、BattleConfig、BattleState、ActionResult、EnemyIntent
 
-  D          网络通信、房间管理及消息处理                                   IBattleController、BattleConfig、BattleState、ActionResult、EnemyIntent
-  ---------------------------------------------------------------------------------------------------------------------------------------------------
+  D      网络通信、房间管理及消息处理                                   IBattleController、BattleConfig、BattleState、ActionResult、EnemyIntent
+  -----------------------------------------------------------------------------------------------------------------------------------------------
 
 通过上述设计，四个模块能够在统一的公共接口约定下独立开发。
 
@@ -1203,16 +1237,34 @@ A 负责战斗规则的实现，B 负责游戏内容的提供，C 负责冒险�
 
 ------------------------------------------------------------------------
 
+# 附：V1.2 本次接口同步说明
+
+本次更新以九个公共头文件的最新约定为准，主要同步以下内容：
+
+1.  PlayerState 的 hand、drawPile、discardPile 和 exhaustPile 均保存
+    CardInstanceState 列表；牌堆数量通过对应 getter 获取。
+2.  EnemyState 增加 enemyTypeId，用于区分敌人实例 ID 和敌人类型 ID。
+3.  EnemyContext
+    增加敌人自身状态、当前回合数及玩家状态信息，供敌人行为策略选择行动意图。
+4.  IBattleController::startBattle(config, players) 保持不变。players
+    是当前玩家状态列表，用于跨关卡延续玩家状态；playCard() 使用
+    CardInstanceId 标识具体卡牌实例。
+5.  当玩家操作改变了敌人行为判断所依赖的状态时，战斗核心应在敌人行动实际执行前重新计算意图、更新
+    EnemyState，并使界面显示最新意图。敌人实际执行时应使用已确定并展示的意图。
+
 # 十四、版本说明
 
-  ----------------------------------------------------------------------------------------------
-  版本           修改内容                                                         状态
-  -------------- ---------------------------------------------------------------- --------------
-  V1.0           初步确定九个公共头文件及其职责                                   讨论稿
+  -----------------------------------------------------------------------------------
+  版本    修改内容                                                         状态
+  ------- ---------------------------------------------------------------- ----------
+  V1.0    初步确定九个公共头文件及其职责                                   讨论稿
 
-  V1.1           更新玩家状态跨战斗传递、BattleConfig、PlayerState、BattleEvent   正式接口版
-                 和 EnemyDefinition 等接口说明，并同步协作规范                    
-  ----------------------------------------------------------------------------------------------
+  V1.1    更新玩家状态跨战斗传递、BattleConfig、PlayerState、BattleEvent   历史版本
+          和 EnemyDefinition 等接口说明，并同步协作规范                    
+
+  V1.2    更新 PlayerState 卡牌堆数据结构、EnemyState 敌人类型 ID、 更新   接口版
+          EnemyContext 战斗上下文及敌人意图动态更新流程                    
+  -----------------------------------------------------------------------------------
 
 正式冻结接口后，应更新版本说明，并以 Git 提交记录作为接口变更依据。
 

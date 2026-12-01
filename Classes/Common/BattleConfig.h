@@ -25,8 +25,8 @@ public:
         const std::vector<RelicId>& relicIds = {}
     )
         : playerId(playerId),
-        characterId(characterId),
-        relicIds(relicIds)
+          characterId(characterId),
+          relicIds(relicIds)
     {
     }
 
