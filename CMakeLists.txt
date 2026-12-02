@@ -227,6 +227,31 @@ target_include_directories(${APP_NAME}
 
 setup_cocos_app_config(${APP_NAME})
 
+# ==================================================
+# Lightweight network protocol tests
+# ==================================================
+
+include(CTest)
+
+if(BUILD_TESTING)
+    add_executable(NetworkProtocolTests
+        Tests/Network/NetworkProtocolTests.cpp
+        Classes/Network/NetworkManager.cpp
+        Classes/Network/NetworkMessage.cpp
+        Classes/Network/PacketCodec.cpp
+        Classes/Network/TcpSocket.cpp
+    )
+
+    target_include_directories(NetworkProtocolTests PRIVATE Classes)
+    target_compile_features(NetworkProtocolTests PRIVATE cxx_std_17)
+
+    if(WIN32)
+        target_link_libraries(NetworkProtocolTests PRIVATE ws2_32)
+    endif()
+
+    add_test(NAME NetworkProtocolTests COMMAND NetworkProtocolTests)
+endif()
+
 if(APPLE)
 
     set_target_properties(
