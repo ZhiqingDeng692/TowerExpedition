@@ -6,12 +6,12 @@ EnemyIntent BanditLeaderBehavior::selectIntent(
 {
     int round = context.getCurrentRound();
 
-    // µ±Ç°ÉúÃü²»¸ßÓÚ×î´óÉúÃüµÄ 50% Ê±½øÈëÇ¿»¯½×¶Î
+    // å½“å‰ç”Ÿå‘½ä¸é«˜äºæœ€å¤§ç”Ÿå‘½çš„ 50% æ—¶è¿›å…¥å¼ºåŒ–é˜¶æ®µ
     bool isEnraged =
         static_cast<long long>(context.getCurrentHp()) * 2
         <= context.getMaxHp();
 
-    // µÚ 2¡¢5¡¢8¡­¡­»ØºÏ£ºÊ×Áì¸ø×Ô¼ºÔö¼Ó»¤¶Ü
+    // ç¬¬ 2ã€5ã€8â€¦â€¦å›åˆï¼šé¦–é¢†ç»™è‡ªå·±å¢åŠ æŠ¤ç›¾
     if (round % 3 == 2)
     {
         int shield = isEnraged ? 12 : 8;
@@ -28,7 +28,7 @@ EnemyIntent BanditLeaderBehavior::selectIntent(
         );
     }
 
-    // Ç¿»¯½×¶ÎµÄµÚ 3¡¢6¡¢9¡­¡­»ØºÏ£º¹¥»÷ËùÓĞ´æ»îÍæ¼Ò
+    // å¼ºåŒ–é˜¶æ®µçš„ç¬¬ 3ã€6ã€9â€¦â€¦å›åˆï¼šæ”»å‡»æ‰€æœ‰å­˜æ´»ç©å®¶
     if (isEnraged && round % 3 == 0)
     {
         std::vector<TargetRef> targets;
@@ -51,18 +51,18 @@ EnemyIntent BanditLeaderBehavior::selectIntent(
         );
     }
 
-    // ÆäËû¹¥»÷»ØºÏ£ºÑ°ÕÒµ±Ç°ÉúÃüÖµ×îµÍµÄ´æ»îÍæ¼Ò
+    // å…¶ä»–æ”»å‡»å›åˆï¼šå¯»æ‰¾å½“å‰ç”Ÿå‘½å€¼æœ€ä½çš„å­˜æ´»ç©å®¶
     const PlayerState* targetPlayer = nullptr;
 
     for (const PlayerState& player : context.getPlayers())
     {
-        // Ìø¹ıÒÑËÀÍöµÄÍæ¼Ò
+        // è·³è¿‡å·²æ­»äº¡çš„ç©å®¶
         if (player.getHp() <= 0)
         {
             continue;
         }
 
-        // µÚÒ»¸ö´æ»îÍæ¼Ò£¬»òÉúÃüÖµ¸üµÍµÄÍæ¼Ò£¬³ÉÎªµ±Ç°Ä¿±ê
+        // ç¬¬ä¸€ä¸ªå­˜æ´»ç©å®¶ï¼Œæˆ–ç”Ÿå‘½å€¼æ›´ä½çš„ç©å®¶ï¼Œæˆä¸ºå½“å‰ç›®æ ‡
         if (targetPlayer == nullptr || player.getHp() < targetPlayer->getHp())
         {
             targetPlayer = &player;
@@ -73,16 +73,16 @@ EnemyIntent BanditLeaderBehavior::selectIntent(
 
     if (round % 3 == 1)
     {
-        // µÚ 1¡¢4¡¢7¡­¡­»ØºÏ
+        // ç¬¬ 1ã€4ã€7â€¦â€¦å›åˆ
         damage = isEnraged ? 13 : 9;
     }
     else
     {
-        // ·ÇÇ¿»¯½×¶ÎµÄµÚ 3¡¢6¡¢9¡­¡­»ØºÏ
+        // éå¼ºåŒ–é˜¶æ®µçš„ç¬¬ 3ã€6ã€9â€¦â€¦å›åˆ
         damage = 12;
     }
 
-    // Ã»ÓĞ´æ»îÍæ¼ÒÊ±£¬·µ»Ø¿ÕÄ¿±ê
+    // æ²¡æœ‰å­˜æ´»ç©å®¶æ—¶ï¼Œè¿”å›ç©ºç›®æ ‡
     if (targetPlayer == nullptr)
     {
         return EnemyIntent(

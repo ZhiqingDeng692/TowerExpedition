@@ -10,7 +10,7 @@
 class GameContentProvider : public IBattleContentProvider
 {
 private:
-    // ±£´æ¿¨ÅÆ ID ºÍ¶ÔÓ¦µÄ¿¨ÅÆ¶¨Òå
+    // ä¿å­˜å¡ç‰Œ ID å’Œå¯¹åº”çš„å¡ç‰Œå®šä¹‰
     std::map<CardId, CardDefinition> cards;
     std::map<RelicId, RelicDefinition> relics;
     std::map<CharacterId, CharacterDefinition> characters;
@@ -20,30 +20,30 @@ private:
     BanditLeaderBehavior banditLeaderBehavior;
 
 public:
-    // ´´½¨ÄÚÈİÌá¹©ÕßÊ±£¬×¼±¸¿¨ÅÆÊı¾İ
+    // åˆ›å»ºå†…å®¹æä¾›è€…æ—¶ï¼Œå‡†å¤‡å¡ç‰Œæ•°æ®
     GameContentProvider();
 
-    // ¸ù¾İ ID ²éÕÒ¿¨ÅÆ
+    // æ ¹æ® ID æŸ¥æ‰¾å¡ç‰Œ
     const CardDefinition* findCard(
         const CardId& id
     ) const override;
 
-    // ¸ù¾İ ID ²éÕÒ½ÇÉ«
+    // æ ¹æ® ID æŸ¥æ‰¾è§’è‰²
     const CharacterDefinition* findCharacter(
         const CharacterId& id
     ) const override;
 
-    // ¸ù¾İ ID ²éÕÒµĞÈË
+    // æ ¹æ® ID æŸ¥æ‰¾æ•Œäºº
     const EnemyDefinition* findEnemy(
         const EnemyTypeId& id
     ) const override;
 
-    // ¸ù¾İ ID ²éÕÒÒÅÎï
+    // æ ¹æ® ID æŸ¥æ‰¾é—ç‰©
     const RelicDefinition* findRelic(
         const RelicId& id
     ) const override;
 
-    // ¸ù¾İµĞÈËÀàĞÍ ID ²éÕÒµĞÈËĞĞÎª
+    // æ ¹æ®æ•Œäººç±»å‹ ID æŸ¥æ‰¾æ•Œäººè¡Œä¸º
     const IEnemyBehavior* findEnemyBehavior(
         const EnemyTypeId& id
     ) const override;

@@ -2,7 +2,7 @@
 
 #include "../Common/IEnemyBehavior.h"
 
-// É½Õ¯Ê×ÁìµÄÐÐ¶¯²ßÂÔ
+// å±±å¯¨é¦–é¢†çš„è¡ŒåŠ¨ç­–ç•¥
 class BanditLeaderBehavior : public IEnemyBehavior
 {
 public:
