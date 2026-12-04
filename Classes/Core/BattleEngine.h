@@ -6,6 +6,7 @@
 #include "../Common/IBattleController.h"
 #include "../Common/IBattleContentProvider.h"
 #include "TurnManager.h"
+#include "BattleEventManager.h"
 
 
 // 战斗引擎：战斗规则模块的统一入口
@@ -58,10 +59,24 @@ private:
     TurnManager turnManager_;
 
 
-    // 寻找当前生命值最低的存活玩家
+    // 寻找当前绝对生命值最低的存活玩家
     int findLowestHpPlayer(
         const std::vector<PlayerState>& players
     ) const;
+
+    // 在玩家自己的回合开始时结算中毒
+    void resolvePlayerPoisonAtTurnStart(PlayerState& player) const;
+
+    // 在敌人自己的行动开始时结算中毒
+    void resolveEnemyPoisonAtTurnStart(EnemyState& enemy) const;
+
+    // 激活下一名玩家；若其被回合开始时的中毒击败，则自动跳过
+    bool activateNextPlayerTurn(
+        std::vector<PlayerState>& players,
+        const std::vector<EnemyState>& enemies,
+        PlayerId& activePlayerId,
+        BattleResultType& result
+    );
 
 
     // 执行单个敌人的行动
@@ -87,4 +102,7 @@ private:
         std::vector<PlayerState>& players,
         std::vector<EnemyState>& enemies
     );
+
+    // 遗物事件管理器
+    BattleEventManager eventManager_;
 };

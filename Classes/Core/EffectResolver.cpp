@@ -39,6 +39,12 @@ EffectResolveStatus EffectResolver::resolve(
         {
             if (player.getPlayerId() == target.getId())
             {
+                // 已死亡单位不再接受普通效果，也不能通过普通治疗复活
+                if (player.getHp() <= 0)
+                {
+                    return EffectResolveStatus::Success;
+                }
+
                 return applyToPlayer(effect, player);
             }
         }
@@ -49,6 +55,12 @@ EffectResolveStatus EffectResolver::resolve(
         {
             if (enemy.getEnemyId() == target.getId())
             {
+                // 已死亡敌人不再接受普通效果，也不能通过普通治疗复活
+                if (enemy.getHp() <= 0)
+                {
+                    return EffectResolveStatus::Success;
+                }
+
                 return applyToEnemy(effect, enemy);
             }
         }

@@ -211,7 +211,7 @@ if(NOT ANDROID)
         "Classes/Common/IBattleContentProvider.h"
         "Classes/Common/EnemyIntent.h"
         "Classes/Common/IEnemyBehavior.h"
-    )
+     "Classes/Core/BattleEventManager.h" "Classes/Core/BattleEventManager.cpp")
 
 else()
 

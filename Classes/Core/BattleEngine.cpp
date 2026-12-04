@@ -21,7 +21,8 @@ BattleEngine::BattleEngine(
         std::vector<EnemyState>(),
         BattleResultType::None
     ),
-    battleStarted_(false)
+    battleStarted_(false),
+    eventManager_(contentProvider)
 {
 }
 
@@ -134,7 +135,25 @@ ActionResult BattleEngine::startBattle(
         initializedEnemies.push_back(enemy);
     }
 
-    // 6. 初始化回合管理器
+    // 6. 触发战斗开始事件
+    // 所有持有行军背包的玩家分别抽取 2 张牌
+    BattleEvent battleStartedEvent(
+        BattleEventType::BattleStarted
+    );
+
+    if (!eventManager_.processEvent(
+        battleStartedEvent,
+        initializedPlayers,
+        initializedEnemies
+    ))
+    {
+        return ActionResult::Failure(
+            ActionError::InvalidTarget,
+            "Failed to resolve relic effects at battle start."
+        );
+    }
+
+    // 7. 初始化回合管理器
     if (!turnManager_.initialize(initializedPlayers))
     {
         return ActionResult::Failure(
@@ -143,24 +162,62 @@ ActionResult BattleEngine::startBattle(
         );
     }
 
-    // 7. 创建战斗状态
-    // 使用回合管理器返回的当前玩家 ID，
-    // 避免第一名玩家已经死亡时出现行动玩家不一致的问题
-    BattleState newState(
-        1,
-        turnManager_.getCurrentPlayerId(),
-        BattlePhase::PlayerTurn,
+    // 8. 开始第一名玩家的回合，并结算其回合开始时的中毒
+    PlayerId activePlayerId;
+    BattleResultType startResult = BattleResultType::None;
+
+    bool hasActivePlayer = activateNextPlayerTurn(
         initializedPlayers,
         initializedEnemies,
-        BattleResultType::None
+        activePlayerId,
+        startResult
     );
 
-    // 8. 更新当前战斗状态
-    state_ = newState;
+    // 9. 创建战斗状态
+    if (!hasActivePlayer)
+    {
+        // 第一名或后续玩家可能在回合开始时被中毒击败
+        if (startResult == BattleResultType::None)
+        {
+            startResult = checkBattleResult(
+                initializedPlayers,
+                initializedEnemies
+            );
+        }
+
+        if (startResult == BattleResultType::None)
+        {
+            startResult = BattleResultType::Defeat;
+        }
+
+        state_ = BattleState(
+            1,
+            PlayerId(),
+            BattlePhase::Finished,
+            initializedPlayers,
+            initializedEnemies,
+            startResult
+        );
+    }
+    else
+    {
+        state_ = BattleState(
+            1,
+            activePlayerId,
+            BattlePhase::PlayerTurn,
+            initializedPlayers,
+            initializedEnemies,
+            BattleResultType::None
+        );
+    }
+
+    // 10. 更新战斗启动标记
     battleStarted_ = true;
 
     return ActionResult::Success(
-        "Battle started successfully."
+        hasActivePlayer
+        ? "Battle started successfully."
+        : "Battle started, but no player can act."
     );
 }
 
@@ -485,7 +542,29 @@ ActionResult BattleEngine::playCard(
         }
     }
 
-    // 12. 检查战斗结果
+    // 12. 触发卡牌打出事件
+// 只有成功打出卡牌后才触发遗物
+    BattleEvent cardPlayedEvent(
+        BattleEventType::CardPlayed,
+        TargetRef(TargetType::Player, playerId),
+        effectTarget,
+        cardInstanceId,
+        cost
+    );
+
+    if (!eventManager_.processEvent(
+        cardPlayedEvent,
+        players,
+        enemies
+    ))
+    {
+        return ActionResult::Failure(
+            ActionError::InvalidTarget,
+            "Failed to resolve relic effects after card played."
+        );
+    }
+
+    // 13. 检查战斗结果
     BattleResultType result =
         checkBattleResult(players, enemies);
 
@@ -506,7 +585,7 @@ ActionResult BattleEngine::playCard(
         );
     }
 
-    // 13. 所有效果结算成功，正式更新战斗状态
+    // 14. 所有效果结算成功，正式更新战斗状态
     state_ = BattleState(
         state_.getRound(),
         playerId,
@@ -520,6 +599,7 @@ ActionResult BattleEngine::playCard(
         "Card played successfully."
     );
 }
+
 
 
 
@@ -546,8 +626,9 @@ ActionResult BattleEngine::endTurn(
         );
     }
 
-    // 3. 检查当前是否处于玩家阶段
-    if (state_.getPhase() != BattlePhase::PlayerTurn)
+    // 3. 检查当前是否处于玩家阶段，以及状态中的行动玩家是否一致
+    if (state_.getPhase() != BattlePhase::PlayerTurn ||
+        state_.getActivePlayerId() != playerId)
     {
         return ActionResult::Failure(
             ActionError::NotYourTurn,
@@ -555,7 +636,7 @@ ActionResult BattleEngine::endTurn(
         );
     }
 
-    // 4. 检查是否为当前行动玩家
+    // 4. 检查回合管理器中的当前行动玩家
     if (!turnManager_.isCurrentPlayer(playerId))
     {
         return ActionResult::Failure(
@@ -564,22 +645,73 @@ ActionResult BattleEngine::endTurn(
         );
     }
 
-    // 5. 当前玩家结束行动，切换到下一名玩家
-    bool hasNextPlayer = turnManager_.finishCurrentPlayer(
-        state_.getPlayers()
+    // 5. 创建临时战斗状态
+    // 遗物效果成功后再统一提交
+    std::vector<PlayerState> players =
+        state_.getPlayers();
+
+    std::vector<EnemyState> enemies =
+        state_.getEnemies();
+
+    // 6. 触发当前玩家回合结束事件
+    BattleEvent turnEndedEvent(
+        BattleEventType::PlayerTurnEnded,
+        TargetRef(TargetType::Player, playerId)
     );
 
-    // 6. 根据是否还有玩家需要行动，更新战斗状态
-    if (hasNextPlayer)
+    if (!eventManager_.processEvent(
+        turnEndedEvent,
+        players,
+        enemies
+    ))
     {
-        // 还有玩家需要行动，继续玩家阶段
+        return ActionResult::Failure(
+            ActionError::InvalidTarget,
+            "Failed to resolve relic effects at turn end."
+        );
+    }
+
+    // 7. 检查遗物效果执行后的战斗结果
+    BattleResultType result =
+        checkBattleResult(players, enemies);
+
+    if (result != BattleResultType::None)
+    {
         state_ = BattleState(
             state_.getRound(),
-            turnManager_.getCurrentPlayerId(),
+            PlayerId(),
+            BattlePhase::Finished,
+            players,
+            enemies,
+            result
+        );
+
+        return ActionResult::Success(
+            "Player turn ended. Battle finished."
+        );
+    }
+
+    // 8. 当前玩家结束行动，切换到下一名玩家
+    bool hasNextPlayer = turnManager_.finishCurrentPlayer(players);
+
+    // 9. 激活下一名玩家，并在其回合开始时结算中毒
+    PlayerId nextPlayerId;
+    BattleResultType turnStartResult = BattleResultType::None;
+
+    if (hasNextPlayer && activateNextPlayerTurn(
+        players,
+        enemies,
+        nextPlayerId,
+        turnStartResult
+    ))
+    {
+        state_ = BattleState(
+            state_.getRound(),
+            nextPlayerId,
             BattlePhase::PlayerTurn,
-            state_.getPlayers(),
-            state_.getEnemies(),
-            state_.getResult()
+            players,
+            enemies,
+            BattleResultType::None
         );
 
         return ActionResult::Success(
@@ -587,19 +719,37 @@ ActionResult BattleEngine::endTurn(
         );
     }
 
-    // 7. 所有玩家均已结束行动，进入敌人阶段
+    // 回合开始时的中毒可能击败最后一名存活玩家
+    if (turnStartResult != BattleResultType::None)
+    {
+        state_ = BattleState(
+            state_.getRound(),
+            PlayerId(),
+            BattlePhase::Finished,
+            players,
+            enemies,
+            turnStartResult
+        );
+
+        return ActionResult::Success(
+            "Battle finished at the start of a player turn."
+        );
+    }
+
+    // 10. 本轮没有其他可行动玩家，进入敌人阶段
     state_ = BattleState(
         state_.getRound(),
         PlayerId(),
         BattlePhase::EnemyTurn,
-        state_.getPlayers(),
-        state_.getEnemies(),
-        state_.getResult()
+        players,
+        enemies,
+        BattleResultType::None
     );
 
     // 自动执行敌人阶段
     return executeEnemyTurn();
 }
+
 
 
 // 获取当前战斗状态
@@ -643,6 +793,131 @@ int BattleEngine::findLowestHpPlayer(
     return targetIndex;
 }
 
+
+// 玩家自己的回合开始时结算中毒
+void BattleEngine::resolvePlayerPoisonAtTurnStart(
+    PlayerState& player
+) const
+{
+    if (player.getHp() <= 0 || player.getPoison() <= 0)
+    {
+        return;
+    }
+
+    int poison = player.getPoison();
+    int hp = (std::max)(0, player.getHp() - poison);
+
+    // 中毒伤害直接扣除生命值，不被护盾抵消；结算后中毒层数减少 1
+    int remainingPoison = poison - 1;
+
+    player = PlayerState(
+        player.getPlayerId(),
+        player.getCharacterId(),
+        hp,
+        player.getMaxHp(),
+        player.getShield(),
+        remainingPoison,
+        player.getEnergy(),
+        player.getMaxEnergy(),
+        player.getDeck(),
+        player.getRelics(),
+        player.getHand(),
+        player.getDrawPile(),
+        player.getDiscardPile(),
+        player.getExhaustPile()
+    );
+}
+
+
+// 敌人自己的行动开始时结算中毒
+void BattleEngine::resolveEnemyPoisonAtTurnStart(
+    EnemyState& enemy
+) const
+{
+    if (enemy.getHp() <= 0 || enemy.getPoison() <= 0)
+    {
+        return;
+    }
+
+    int poison = enemy.getPoison();
+    int hp = (std::max)(0, enemy.getHp() - poison);
+
+    // 中毒伤害直接扣除生命值，不被护盾抵消；结算后中毒层数减少 1
+    int remainingPoison = poison - 1;
+
+    enemy = EnemyState(
+        enemy.getEnemyId(),
+        enemy.getEnemyTypeId(),
+        hp,
+        enemy.getMaxHp(),
+        enemy.getShield(),
+        remainingPoison,
+        enemy.getIntent()
+    );
+}
+
+
+// 激活下一名玩家；若其在回合开始时被中毒击败，则跳过该玩家
+bool BattleEngine::activateNextPlayerTurn(
+    std::vector<PlayerState>& players,
+    const std::vector<EnemyState>& enemies,
+    PlayerId& activePlayerId,
+    BattleResultType& result
+)
+{
+    activePlayerId.clear();
+    result = checkBattleResult(players, enemies);
+
+    if (result != BattleResultType::None)
+    {
+        return false;
+    }
+
+    while (turnManager_.hasActivePlayer())
+    {
+        PlayerId candidateId = turnManager_.getCurrentPlayerId();
+        PlayerState* candidate = nullptr;
+
+        for (PlayerState& player : players)
+        {
+            if (player.getPlayerId() == candidateId)
+            {
+                candidate = &player;
+                break;
+            }
+        }
+
+        if (candidate == nullptr)
+        {
+            result = BattleResultType::Defeat;
+            return false;
+        }
+
+        // 只有真正开始行动的玩家才结算自己的回合开始中毒
+        resolvePlayerPoisonAtTurnStart(*candidate);
+
+        result = checkBattleResult(players, enemies);
+        if (result != BattleResultType::None)
+        {
+            return false;
+        }
+
+        if (candidate->getHp() > 0)
+        {
+            activePlayerId = candidateId;
+            return true;
+        }
+
+        // 中毒击败该玩家：将其本轮行动标记为结束，再寻找下一名玩家
+        if (!turnManager_.finishCurrentPlayer(players))
+        {
+            break;
+        }
+    }
+
+    result = checkBattleResult(players, enemies);
+    return false;
+}
 
 
 // 执行单个敌人的行动
@@ -703,28 +978,33 @@ void BattleEngine::executeEnemyAction(
 
     std::vector<PlayerState*> targetPlayers;
 
-    if (intent.hasTargets())
+    // 单体攻击在实际执行时重新选择绝对 HP 最低的存活玩家。
+    // 如果意图包含多个目标，则视为明确的群体攻击，保留其目标列表。
+    bool useExplicitTargets = intent.hasTargets();
+
+    if (intent.getType() == EnemyActionType::Attack)
     {
-        // 意图已经指定目标，按照目标列表执行
-        // 使用 set 避免同一个玩家被重复结算
+        useExplicitTargets =
+            intent.hasTargets() && intent.getTargets().size() > 1;
+    }
+
+    if (useExplicitTargets)
+    {
         std::set<PlayerId> processedTargets;
 
         for (const TargetRef& target : intent.getTargets())
         {
-            // 敌人的攻击和中毒目标必须是玩家
             if (target.getType() != TargetType::Player ||
                 !target.hasTarget())
             {
                 continue;
             }
 
-            // 跳过重复目标
             if (!processedTargets.insert(target.getId()).second)
             {
                 continue;
             }
 
-            // 根据玩家 ID 查找对应玩家
             for (PlayerState& player : players)
             {
                 if (player.getPlayerId() == target.getId() &&
@@ -738,8 +1018,7 @@ void BattleEngine::executeEnemyAction(
     }
     else
     {
-        // 初始行动意图可能没有指定目标
-        // 此时默认攻击当前生命值最低的存活玩家
+        // 无指定目标的行动，以及所有单体攻击，均动态选择最低绝对 HP 玩家
         int targetIndex = findLowestHpPlayer(players);
 
         if (targetIndex != -1)
@@ -963,10 +1242,43 @@ void BattleEngine::beginNextRound(
         return;
     }
 
-    // 4. 更新战斗状态，回合数加 1
+    // 4. 开始下一轮第一名玩家的回合，并结算回合开始时的中毒
+    PlayerId activePlayerId;
+    BattleResultType turnStartResult = BattleResultType::None;
+
+    if (!activateNextPlayerTurn(
+        players,
+        enemies,
+        activePlayerId,
+        turnStartResult
+    ))
+    {
+        if (turnStartResult == BattleResultType::None)
+        {
+            turnStartResult = checkBattleResult(players, enemies);
+        }
+
+        if (turnStartResult == BattleResultType::None)
+        {
+            turnStartResult = BattleResultType::Defeat;
+        }
+
+        state_ = BattleState(
+            state_.getRound() + 1,
+            PlayerId(),
+            BattlePhase::Finished,
+            players,
+            enemies,
+            turnStartResult
+        );
+
+        return;
+    }
+
+    // 5. 更新战斗状态，回合数加 1
     state_ = BattleState(
         state_.getRound() + 1,
-        turnManager_.getCurrentPlayerId(),
+        activePlayerId,
         BattlePhase::PlayerTurn,
         players,
         enemies,
@@ -1005,6 +1317,22 @@ ActionResult BattleEngine::executeEnemyTurn()
         }
 
         // 跳过死亡敌人
+        if (enemy.getHp() <= 0)
+        {
+            continue;
+        }
+
+        // 当前敌人自己的行动开始：先结算中毒
+        resolveEnemyPoisonAtTurnStart(enemy);
+
+        // 中毒可能击败当前敌人或最后一名存活敌人
+        result = checkBattleResult(players, enemies);
+        if (result != BattleResultType::None)
+        {
+            break;
+        }
+
+        // 中毒击败当前敌人时，该敌人跳过本次行动
         if (enemy.getHp() <= 0)
         {
             continue;
