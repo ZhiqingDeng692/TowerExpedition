@@ -1,7 +1,6 @@
 
 #pragma once
 
-#include <string>
 #include "BattleTypes.h"
 
 
@@ -37,9 +36,9 @@ class BattleEvent
 private:
     BattleEventType type;
 
-    PlayerId sourcePlayerId;
+    TargetRef source;           // 事件发起者
 
-    TargetRef target;
+    TargetRef target;           // 事件目标
 
     CardInstanceId cardInstanceId;
 
@@ -49,13 +48,13 @@ public:
 
     BattleEvent(
         BattleEventType type,
-        const PlayerId& sourcePlayerId = "",
+        const TargetRef& source = TargetRef(),
         const TargetRef& target = TargetRef(),
         CardInstanceId cardInstanceId = 0,
         int value = 0
     )
         : type(type),
-        sourcePlayerId(sourcePlayerId),
+        source(source),
         target(target),
         cardInstanceId(cardInstanceId),
         value(value)
@@ -68,10 +67,10 @@ public:
         return type;
     }
 
-    // 获取事件发起玩家
-    const PlayerId& getSourcePlayerId() const
+    // 获取事件发起者
+    const TargetRef& getSource() const
     {
-        return sourcePlayerId;
+        return source;
     }
 
     // 获取事件目标

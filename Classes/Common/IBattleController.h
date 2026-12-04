@@ -1,6 +1,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include "BattleConfig.h"
 #include "BattleState.h"
 #include "ActionResult.h"
@@ -26,7 +28,7 @@ public:
     // 使用卡牌
     virtual ActionResult playCard(
         const PlayerId& playerId,
-        CardInstanceId cardId,
+        CardInstanceId cardInstanceId,
         const TargetRef& target
     ) = 0;
 
