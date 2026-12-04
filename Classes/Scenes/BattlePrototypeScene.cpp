@@ -2,6 +2,9 @@
 
 #include "HelloWorldScene.h"
 #include "Adventure/DemoAdventure.h"
+#include "Adventure/ChapterAdventure.h"
+#include "Content/GameContentProvider.h"
+#include "Core/BattleEngine.h"
 #include "UI/BattleUI/DemoBattleController.h"
 #include "ui/UILayout.h"
 #include "ui/UIScale9Sprite.h"
@@ -143,8 +146,7 @@ void healthBar(Node* parent, float x, float y, float w, int hp, int maxHp) {
 
 bool BattlePrototypeScene::init() {
     if (!Scene::init()) return false;
-    content_ = createDemoContentProvider();
-    run_ = createDemoAdventureRun();
+    content_ = std::make_shared<GameContentProvider>();
     canvas_ = Node::create();
     canvas_->setContentSize(Size(kWidth, kHeight));
     addChild(canvas_);
@@ -213,6 +215,28 @@ void BattlePrototypeScene::render() {
     clearDrag();
     canvas_->removeAllChildren();
     feedbackLabel_ = nullptr;
+    if (!run_) {
+        panel(canvas_, Rect(0, 0, kWidth, kHeight), kBackground);
+        gardenBackdrop(canvas_);
+        label(canvas_, u8"山道要塞 · 选择角色", 365, 550, 38);
+        int x = 340;
+        for (const CharacterId id : {"character_warrior", "character_ranger"}) {
+            const auto* role = content_->findCharacter(id);
+            button(canvas_, Rect(x, 360, 268, 70), role->getName() + u8" · 生命 " +
+                std::to_string(role->getMaxHp()), true, [this, id]() { startChapter(id); }, true);
+            x += 320;
+        }
+        button(canvas_, Rect(490, 230, 300, 52), u8"练习冒险（演示卡组）", true, [this]() {
+            chapter_ = false;
+            content_ = createDemoContentProvider();
+            run_ = createDemoAdventureRun();
+            message_ = u8"请选择一条练习路线。";
+            render();
+        });
+        button(canvas_, Rect(490, 142, 300, 48), u8"返回首页", true, [this]() { returnToSample(); });
+        layoutCanvas();
+        return;
+    }
     if (!inBattle()) {
         renderAdventure();
         layoutCanvas();
@@ -227,8 +251,8 @@ void BattlePrototypeScene::render() {
 
     panel(canvas_, Rect(0, 0, kWidth, kHeight), kBackground);
     gardenBackdrop(canvas_);
-    label(canvas_, u8"尖塔远征  /  春日花园", 32, 692, 28);
-    label(canvas_, u8"第 1 章 · 小猫旅人的花园漫步", 32, 650, 16, kMuted);
+    label(canvas_, chapter_ ? u8"尖塔远征  /  山道要塞" : u8"尖塔远征  /  春日花园", 32, 692, 28);
+    label(canvas_, chapter_ ? content_->findCharacter(run_->players().front().getCharacterId())->getName() : u8"小猫旅人的花园漫步", 32, 650, 16, kMuted);
     button(canvas_, Rect(972, 652, 126, 40), u8"返回示例", true, [this]() { returnToSample(); });
     button(canvas_, Rect(1112, 652, 136, 40), u8"重新冒险", true, [this]() { resetDemo(); });
     label(canvas_, run_->currentNode()->title + u8"     回合 " + std::to_string(state.turn) +
@@ -261,7 +285,7 @@ void BattlePrototypeScene::render() {
         if (targetable) outline(item, 304, 226, kMint);
         label(item, enemy.hp > 0 ? u8"意图：" + enemy.intent : u8"已击败", 16, 210, 18,
               enemy.hp > 0 ? kAmber : kMuted);
-        const bool slime = enemy.typeId == "slime";
+        const bool slime = enemy.typeId == "slime" || enemy.typeId == "enemy_bandit";
         previewActor(item, Vec2(152, 126), slime ? "LocalPreview/pocket-witch/slime-pink.png" :
             "LocalPreview/pocket-witch/mushroom-red.png", slime ? 12 : 18, slime ? 14 : 21,
             slime ? 16 : 11, slime ? 7 : 5, enemy.hp > 0, false);
@@ -306,7 +330,7 @@ void BattlePrototypeScene::render() {
         label(item, card.name, 12, 117, 22, kText, Size(130, 36));
         label(item, card.shortEffect, 12, 74, 17, kText, Size(130, 38));
         label(item, card.target == TargetType::Player ? u8"目标：自己" :
-              card.target == TargetType::None ? u8"目标：无" : u8"目标：单个敌人", 12, 34, 15, kMuted);
+              card.target == TargetType::None ? u8"无需选人" : u8"目标：单个敌人", 12, 34, 15, kMuted);
         const CardInstanceId id = card.instanceId;
         // A raw touch listener keeps receiving moves/releases outside the card.
         // Widget click callbacks alone treat an outside release as cancellation.
@@ -352,8 +376,8 @@ bool BattlePrototypeScene::inBattle() const {
 
 void BattlePrototypeScene::renderAdventure() {
     panel(canvas_, Rect(0, 0, kWidth, kHeight), kBackground);
-    label(canvas_, u8"尖塔远征  /  春日花园", 32, 692, 28);
-    label(canvas_, u8"第 1 章 · 小猫旅人的花园漫步", 32, 650, 16, kMuted);
+    label(canvas_, chapter_ ? u8"尖塔远征  /  山道要塞" : u8"尖塔远征  /  春日花园", 32, 692, 28);
+    label(canvas_, chapter_ ? content_->findCharacter(run_->players().front().getCharacterId())->getName() : u8"小猫旅人的花园漫步", 32, 650, 16, kMuted);
     button(canvas_, Rect(972, 652, 126, 40), u8"返回示例", true, [this]() { returnToSample(); });
     button(canvas_, Rect(1112, 652, 136, 40), u8"重新冒险", true, [this]() { resetDemo(); });
     const auto& player = run_->players().front();
@@ -372,8 +396,15 @@ void BattlePrototypeScene::renderAdventure() {
     else if (run_->phase() == RunPhase::Reward) renderRewards();
     else renderResult();
     label(canvas_, message_, 40, 75, 18, error_ ? kRed : kMint, Size(1190, 52));
-    label(canvas_, u8"冒险原型 · 进度保存在本局内存中 · 最后一关复用普通敌人，等待正式首领内容", 32, 23, 15, kMuted);
+    label(canvas_, chapter_ ? u8"组合战后领取补给，再前往山寨首领。" : u8"练习冒险 · 演示卡组", 32, 23, 15, kMuted);
     label(canvas_, "Art: Cup Nooble / Faultbox", 1005, 23, 13, kMuted);
+}
+
+void BattlePrototypeScene::startChapter(const CharacterId& character) {
+    chapter_ = true;
+    run_ = createChapterRun(character, content_);
+    message_ = u8"选择一条山道前往要塞。";
+    render();
 }
 
 void BattlePrototypeScene::renderMap() {
@@ -407,7 +438,7 @@ void BattlePrototypeScene::renderMap() {
         const std::string status = available ? u8"可进入 · 点击开始" : node.status == NodeStatus::Completed ?
             u8"已完成" : node.status == NodeStatus::Skipped ? u8"本次未选择" : u8"尚未解锁";
         label(item, status, 18, 53, 18, available ? kMint : kMuted);
-        label(item, node.finalEncounter ? u8"最终节点 · 首领占位" : u8"普通战斗 · 战后选牌", 18, 26, 15, kMuted);
+        label(item, node.finalEncounter ? (chapter_ ? u8"首领战" : u8"最终练习战") : u8"普通战斗 · 战后选牌", 18, 26, 15, kMuted);
         item->setTouchEnabled(available);
         const auto id = node.id;
         item->addClickEventListener([this, id](Ref*) { enterNode(id); });
@@ -438,7 +469,9 @@ void BattlePrototypeScene::renderRewards() {
             if (!description.empty()) description += u8"；";
             const auto type = effect.getType();
             description += type == EffectType::Damage ? u8"造成伤害 " :
-                type == EffectType::GainShield ? u8"获得护盾 " : u8"效果数值 ";
+                type == EffectType::GainShield ? u8"获得护盾 " :
+                type == EffectType::ApplyPoison ? u8"施加中毒 " :
+                type == EffectType::DrawCards ? u8"抽牌 " : u8"效果数值 ";
             description += std::to_string(effect.getValue());
         }
         label(item, description, 24, 134, 20, kMuted, Size(300, 58));
@@ -454,8 +487,8 @@ void BattlePrototypeScene::renderResult() {
     const bool won = run_->phase() == RunPhase::Victory;
     auto result = panel(canvas_, Rect(220, 180, 840, 330), kPanel);
     previewActor(result, Vec2(420, 204), "LocalPreview/sprout/player.png", 16, 16, 4, 6, won, true);
-    label(result, won ? u8"花园漫步完成！" : u8"这次冒险结束了", 220, 310, 32, won ? kMint : kRed);
-    label(result, won ? u8"带着新的卡组，完成了这次花园漫步。" : u8"休息一下，再选一条路线重新出发吧。",
+    label(result, won ? u8"冒险完成！" : u8"这次冒险结束了", 220, 310, 32, won ? kMint : kRed);
+    label(result, won ? u8"你已走完本章路线。" : u8"休息一下，再选一条路线重新出发吧。",
         160, 128, 22, kMuted);
     button(result, Rect(260, 38, 320, 50), u8"重新开始一次冒险", true, [this]() { resetDemo(); }, true);
 }
@@ -468,7 +501,9 @@ void BattlePrototypeScene::enterNode(const std::string& nodeId) {
     });
     if (node == nodes.end()) return;
     // Initialize successfully before committing the route selection.
-    std::unique_ptr<IBattleController> controller(new DemoBattleController(content_));
+    std::unique_ptr<IBattleController> controller;
+    if (chapter_) controller.reset(new BattleEngine(*content_));
+    else controller.reset(new DemoBattleController(content_));
     auto candidate = std::unique_ptr<IBattlePresentationSession>(new BattlePresentationSession(
         std::move(controller), content_, node->battle, run_->players(), run_->players().front().getPlayerId()));
     if (candidate->snapshot().getPhase() == BattlePhase::NotStarted) {
@@ -483,6 +518,9 @@ void BattlePrototypeScene::enterNode(const std::string& nodeId) {
     selectedId_ = page_ = 0;
     waiting_ = error_ = false;
     message_ = entered.message + u8"拖动攻击牌到敌人，防御牌到自己。";
+    if (chapter_ && session_->state().hand.empty()) {
+        message_ = u8"战斗引擎返回了空的开局手牌。可重新冒险并选择练习卡组。";
+    }
     render();
 }
 
@@ -529,9 +567,9 @@ bool BattlePrototypeScene::beginCardPress(CardInstanceId instanceId, Node* sourc
 
 TargetRef BattlePrototypeScene::dropTargetAt(const Vec2& position) const {
     const auto* card = selectedCard();
-    if (!card || !card->available || card->target == TargetType::None) return TargetRef();
+    if (!card || !card->available) return TargetRef();
     const auto& state = session_->state();
-    if (card->target == TargetType::Player) {
+    if (card->target != TargetType::Enemy) {
         return playerBounds().containsPoint(position) ? TargetRef(TargetType::Player, state.localPlayerId) : TargetRef();
     }
     for (std::size_t i = 0; i < state.enemies.size(); ++i) {
@@ -573,7 +611,7 @@ void BattlePrototypeScene::moveCardPress(const Vec2& world) {
     const bool valid = target.hasTarget() && enoughEnergy;
     dragHints_->clear();
     const Color4F targetColor{Color4B(valid ? kMint : kAmber)};
-    if (card && card->target == TargetType::Player) {
+    if (card && card->target != TargetType::Enemy) {
         const Rect rect = playerBounds();
         dragHints_->drawRect(rect.origin, rect.origin + Vec2(rect.size), targetColor);
     } else {
@@ -610,7 +648,7 @@ void BattlePrototypeScene::endCardPress(const Vec2& world) {
     }
     BattleAction action;
     action.cardInstanceId = pressedId_;
-    action.target = target;
+    action.target = card->target == TargetType::None ? TargetRef() : target;
     clearDrag();
     submit(action);
 }
@@ -703,7 +741,8 @@ void BattlePrototypeScene::resetDemo() {
     unschedule("prototype-submit");
     clearDrag();
     session_.reset();
-    run_ = createDemoAdventureRun();
+    run_.reset();
+    content_ = std::make_shared<GameContentProvider>();
     waiting_ = error_ = false;
     selectedId_ = page_ = 0;
     message_ = u8"新的冒险已开始。请选择一条路线，卡组和进度已恢复初始状态。";

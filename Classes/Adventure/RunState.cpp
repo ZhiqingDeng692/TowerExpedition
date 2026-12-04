@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <set>
+#include <random>
 #include <stdexcept>
 
 namespace tower {
@@ -10,10 +11,11 @@ namespace adventure {
 namespace {
 std::atomic<unsigned long long> nextRunId{0};
 
-PlayerState withDeck(const PlayerState& player, const std::vector<CardId>& deck) {
-    return PlayerState(player.getPlayerId(), player.getCharacterId(), player.getHp(), player.getMaxHp(),
+PlayerState withRewards(const PlayerState& player, const std::vector<CardId>& deck,
+    const std::vector<RelicId>& relics, int hp) {
+    return PlayerState(player.getPlayerId(), player.getCharacterId(), hp, player.getMaxHp(),
         player.getShield(), player.getPoison(), player.getEnergy(), player.getMaxEnergy(), deck,
-        player.getRelics(), player.getHand(), player.getDrawPile(), player.getDiscardPile(), player.getExhaustPile());
+        relics, player.getHand(), player.getDrawPile(), player.getDiscardPile(), player.getExhaustPile());
 }
 }  // namespace
 
@@ -31,6 +33,8 @@ RunState::RunState(const std::vector<PlayerState>& initialPlayers, const std::ve
             (node.finalEncounter != node.next.empty())) {
             throw std::invalid_argument("Invalid adventure node");
         }
+        if ((!node.relicReward.empty() && !content_->findRelic(node.relicReward)) ||
+            node.supplyPercent < 0 || node.supplyPercent > 100) throw std::invalid_argument("Invalid node reward");
         node.status = NodeStatus::Locked;
         destinations.insert(node.next.begin(), node.next.end());
     }
@@ -108,7 +112,12 @@ RunFeedback RunState::finishBattle(const BattleState& snapshot) {
         return {true, u8"抵达花园尽头，冒险完成！"};
     }
     reward_.id = runId_ + ":" + currentNodeId_;
-    reward_.cards = rewardPool_;  // Fixed prototype offers; B/C will agree on the real pool.
+    reward_.cards = rewardPool_;
+    if (reward_.cards.size() > 3) {
+        std::mt19937 random(std::random_device{}());
+        std::shuffle(reward_.cards.begin(), reward_.cards.end(), random);
+        reward_.cards.resize(3);
+    }
     phase_ = RunPhase::Reward;
     return {true, u8"战斗胜利！选择一张牌加入卡组，也可以跳过。"};
 }
@@ -129,17 +138,28 @@ RunFeedback RunState::consumeReward(const std::string& offerId, const CardId* ca
     if (phase_ != RunPhase::Reward || offerId != reward_.id || reward_.id.empty()) {
         return {false, u8"这份奖励已处理或已失效。"};
     }
+    const auto& player = players_.front();
+    auto deck = player.getDeck();
     if (cardId) {
         if (std::find(reward_.cards.begin(), reward_.cards.end(), *cardId) == reward_.cards.end() ||
             !content_->findCard(*cardId)) return {false, u8"请选择本次奖励中的卡牌。"};
-        auto deck = players_.front().getDeck();
         deck.push_back(*cardId);  // Keep duplicates: two identical cards are two deck entries.
-        players_.front() = withDeck(players_.front(), deck);
     }
+    const auto& node = *currentNode();
+    auto relics = player.getRelics();
+    std::string message = cardId ? u8"卡牌已加入卡组。" : u8"已跳过选牌。";
+    if (!node.relicReward.empty() && std::find(relics.begin(), relics.end(), node.relicReward) == relics.end()) {
+        relics.push_back(node.relicReward);
+        message += u8"获得" + content_->findRelic(node.relicReward)->getName() + u8"。";
+    }
+    const int heal = static_cast<int>(std::min<long long>(player.getMaxHp() - player.getHp(),
+        static_cast<long long>(player.getMaxHp()) * node.supplyPercent / 100));
+    if (node.supplyPercent) message += u8"山道补给恢复 " + std::to_string(heal) + u8" 点生命。";
+    players_.front() = withRewards(player, deck, relics, player.getHp() + heal);
     reward_ = RewardOffer{};
     completeNode();
     phase_ = RunPhase::Map;
-    return {true, cardId ? u8"卡牌已加入卡组，请选择下一处地点。" : u8"已跳过奖励，请选择下一处地点。"};
+    return {true, message};
 }
 
 RunFeedback RunState::chooseReward(const std::string& offerId, const CardId& cardId) {

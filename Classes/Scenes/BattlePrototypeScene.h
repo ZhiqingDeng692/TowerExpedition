@@ -18,6 +18,8 @@ private:
     void render();
     void renderAdventure();
     void renderMap();
+    void startChapter(const CharacterId& character);
+    bool chapter_ = false;
     void renderRewards();
     void renderResult();
     void enterNode(const std::string& nodeId);

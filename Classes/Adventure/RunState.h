@@ -20,6 +20,8 @@ struct MapNode {
     std::vector<std::string> next;
     BattleConfig battle;
     NodeStatus status = NodeStatus::Locked;
+    RelicId relicReward{};
+    int supplyPercent = 0;
 };
 
 struct RewardOffer {
