@@ -6,7 +6,7 @@ EnemyIntent PoisonArcherBehavior::selectIntent(
 {
     int round = context.getCurrentRound();
 
-    // µÚ 3¡¢6¡¢9¡­¡­»ØºÏ£º×Ô¼º»ñµÃ 4 µã»¤¶Ü
+    // ç¬¬ 3ã€6ã€9â€¦â€¦å›åˆï¼šè‡ªå·±è·å¾— 4 ç‚¹æŠ¤ç›¾
     if (round % 3 == 0)
     {
         return EnemyIntent(
@@ -21,25 +21,25 @@ EnemyIntent PoisonArcherBehavior::selectIntent(
         );
     }
 
-    // Ñ°ÕÒµ±Ç°ÉúÃüÖµ×îµÍµÄ´æ»îÍæ¼Ò
+    // å¯»æ‰¾å½“å‰ç”Ÿå‘½å€¼æœ€ä½çš„å­˜æ´»ç©å®¶
     const PlayerState* targetPlayer = nullptr;
 
     for (const PlayerState& player : context.getPlayers())
     {
-        // Ìø¹ıÒÑËÀÍöµÄÍæ¼Ò
+        // è·³è¿‡å·²æ­»äº¡çš„ç©å®¶
         if (player.getHp() <= 0)
         {
             continue;
         }
 
-        // µÚÒ»¸ö´æ»îÍæ¼Ò£¬»òÉúÃüÖµ¸üµÍµÄÍæ¼Ò£¬³ÉÎªµ±Ç°Ä¿±ê
+        // ç¬¬ä¸€ä¸ªå­˜æ´»ç©å®¶ï¼Œæˆ–ç”Ÿå‘½å€¼æ›´ä½çš„ç©å®¶ï¼Œæˆä¸ºå½“å‰ç›®æ ‡
         if (targetPlayer == nullptr || player.getHp() < targetPlayer->getHp())
         {
             targetPlayer = &player;
         }
     }
 
-    // µÚ 1¡¢4¡¢7¡­¡­»ØºÏÊ©¶¾£»µÚ 2¡¢5¡¢8¡­¡­»ØºÏ¹¥»÷
+    // ç¬¬ 1ã€4ã€7â€¦â€¦å›åˆæ–½æ¯’ï¼›ç¬¬ 2ã€5ã€8â€¦â€¦å›åˆæ”»å‡»
     EnemyActionType actionType =
         (round % 3 == 1)
         ? EnemyActionType::ApplyPoison
@@ -47,8 +47,8 @@ EnemyIntent PoisonArcherBehavior::selectIntent(
 
     int value = (round % 3 == 1) ? 2 : 6;
 
-    // Ã»ÓĞ´æ»îÍæ¼ÒÊ±£¬·µ»Ø¿ÕÄ¿±ê
-    // Õı³£Çé¿öÏÂ£¬A µÄÕ½¶·Âß¼­Ó¦´¦ÀíÕ½¶·½áÊø
+    // æ²¡æœ‰å­˜æ´»ç©å®¶æ—¶ï¼Œè¿”å›ç©ºç›®æ ‡
+    // æ­£å¸¸æƒ…å†µä¸‹ï¼ŒA çš„æˆ˜æ–—é€»è¾‘åº”å¤„ç†æˆ˜æ–—ç»“æŸ
     if (targetPlayer == nullptr)
     {
         return EnemyIntent(actionType, value);

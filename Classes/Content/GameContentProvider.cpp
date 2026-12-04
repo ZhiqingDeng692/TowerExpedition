@@ -2,12 +2,12 @@
 
 GameContentProvider::GameContentProvider()
 {
-    // ´ò»÷£ºÏûºÄ 1 µãÄÜÁ¿£¬¶ÔÑ¡ÖĞµÄµĞÈËÔì³É 6 µãÉËº¦
+    // æ‰“å‡»ï¼šæ¶ˆè€— 1 ç‚¹èƒ½é‡ï¼Œå¯¹é€‰ä¸­çš„æ•Œäººé€ æˆ 6 ç‚¹ä¼¤å®³
     cards.emplace(
         "card_strike",
         CardDefinition(
             "card_strike",
-            "´ò»÷",
+            "æ‰“å‡»",
             1,
             TargetType::Enemy,
             {
@@ -20,12 +20,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ·ÀÓù£ºÏûºÄ 1 µãÄÜÁ¿£¬×Ô¼º»ñµÃ 5 µã»¤¶Ü
+    // é˜²å¾¡ï¼šæ¶ˆè€— 1 ç‚¹èƒ½é‡ï¼Œè‡ªå·±è·å¾— 5 ç‚¹æŠ¤ç›¾
     cards.emplace(
         "card_defend",
         CardDefinition(
             "card_defend",
-            "·ÀÓù",
+            "é˜²å¾¡",
             1,
             TargetType::None,
             {
@@ -38,14 +38,14 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ==================== Õ½Ê¿×¨Êô¿¨ÅÆ ====================
+    // ==================== æˆ˜å£«ä¸“å±å¡ç‰Œ ====================
 
-// ¶Ü»÷£ºÔì³É 5 µãÉËº¦£¬×Ô¼º»ñµÃ 5 µã»¤¶Ü
+// ç›¾å‡»ï¼šé€ æˆ 5 ç‚¹ä¼¤å®³ï¼Œè‡ªå·±è·å¾— 5 ç‚¹æŠ¤ç›¾
     cards.emplace(
         "card_shield_strike",
         CardDefinition(
             "card_shield_strike",
-            "¶Ü»÷",
+            "ç›¾å‡»",
             1,
             TargetType::Enemy,
             {
@@ -55,12 +55,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ¼áÊØ£º×Ô¼º»ñµÃ 9 µã»¤¶Ü
+    // åšå®ˆï¼šè‡ªå·±è·å¾— 9 ç‚¹æŠ¤ç›¾
     cards.emplace(
         "card_brace",
         CardDefinition(
             "card_brace",
-            "¼áÊØ",
+            "åšå®ˆ",
             1,
             TargetType::None,
             {
@@ -69,12 +69,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ÖØÕ¶£º¶ÔÑ¡ÖĞµÄµĞÈËÔì³É 17 µãÉËº¦
+    // é‡æ–©ï¼šå¯¹é€‰ä¸­çš„æ•Œäººé€ æˆ 17 ç‚¹ä¼¤å®³
     cards.emplace(
         "card_heavy_slash",
         CardDefinition(
             "card_heavy_slash",
-            "ÖØÕ¶",
+            "é‡æ–©",
             2,
             TargetType::Enemy,
             {
@@ -83,12 +83,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // Ñ¸½İÕ¶£º¶ÔÑ¡ÖĞµÄµĞÈËÔì³É 3 µãÉËº¦
+    // è¿…æ·æ–©ï¼šå¯¹é€‰ä¸­çš„æ•Œäººé€ æˆ 3 ç‚¹ä¼¤å®³
     cards.emplace(
         "card_quick_slash",
         CardDefinition(
             "card_quick_slash",
-            "Ñ¸½İÕ¶",
+            "è¿…æ·æ–©",
             0,
             TargetType::Enemy,
             {
@@ -97,12 +97,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // Ó¦¼±¸ñµ²£º×Ô¼º»ñµÃ 3 µã»¤¶Ü
+    // åº”æ€¥æ ¼æŒ¡ï¼šè‡ªå·±è·å¾— 3 ç‚¹æŠ¤ç›¾
     cards.emplace(
         "card_emergency_guard",
         CardDefinition(
             "card_emergency_guard",
-            "Ó¦¼±¸ñµ²",
+            "åº”æ€¥æ ¼æŒ¡",
             0,
             TargetType::None,
             {
@@ -111,12 +111,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // Õû±¸£º×Ô¼º»ñµÃ 4 µã»¤¶Ü£¬È»ºó³é 2 ÕÅÅÆ
+    // æ•´å¤‡ï¼šè‡ªå·±è·å¾— 4 ç‚¹æŠ¤ç›¾ï¼Œç„¶åæŠ½ 2 å¼ ç‰Œ
     cards.emplace(
         "card_prepare",
         CardDefinition(
             "card_prepare",
-            "Õû±¸",
+            "æ•´å¤‡",
             1,
             TargetType::None,
             {
@@ -126,12 +126,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // Ô®»¤£ºÑ¡ÖĞµÄÒ»ÃûÍæ¼Ò»ñµÃ 8 µã»¤¶Ü£¬¿ÉÒÔÑ¡Ôñ×Ô¼º
+    // æ´æŠ¤ï¼šé€‰ä¸­çš„ä¸€åç©å®¶è·å¾— 8 ç‚¹æŠ¤ç›¾ï¼Œå¯ä»¥é€‰æ‹©è‡ªå·±
     cards.emplace(
         "card_cover",
         CardDefinition(
             "card_cover",
-            "Ô®»¤",
+            "æ´æŠ¤",
             1,
             TargetType::Player,
             {
@@ -140,12 +140,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // Í»½ø£º¶ÔÑ¡ÖĞµÄµĞÈËÔì³É 8 µãÉËº¦£¬È»ºó×Ô¼º³é 1 ÕÅÅÆ
+    // çªè¿›ï¼šå¯¹é€‰ä¸­çš„æ•Œäººé€ æˆ 8 ç‚¹ä¼¤å®³ï¼Œç„¶åè‡ªå·±æŠ½ 1 å¼ ç‰Œ
     cards.emplace(
         "card_advance",
         CardDefinition(
             "card_advance",
-            "Í»½ø",
+            "çªè¿›",
             1,
             TargetType::Enemy,
             {
@@ -155,14 +155,14 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ==================== ÓÎÏÀ×¨Êô¿¨ÅÆ ====================
+    // ==================== æ¸¸ä¾ ä¸“å±å¡ç‰Œ ====================
 
-    // ¶¾¼ı£ºÔì³É 4 µãÉËº¦£¬ÔÙÊ©¼Ó 2 ²ãÖĞ¶¾
+    // æ¯’ç®­ï¼šé€ æˆ 4 ç‚¹ä¼¤å®³ï¼Œå†æ–½åŠ  2 å±‚ä¸­æ¯’
     cards.emplace(
         "card_poison_arrow",
         CardDefinition(
             "card_poison_arrow",
-            "¶¾¼ı",
+            "æ¯’ç®­",
             1,
             TargetType::Enemy,
             {
@@ -172,12 +172,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ¶¾Îíµ¯£º¶ÔÑ¡ÖĞµÄÒ»ÃûµĞÈËÊ©¼Ó 4 ²ãÖĞ¶¾
+    // æ¯’é›¾å¼¹ï¼šå¯¹é€‰ä¸­çš„ä¸€åæ•Œäººæ–½åŠ  4 å±‚ä¸­æ¯’
     cards.emplace(
         "card_poison_cloud",
         CardDefinition(
             "card_poison_cloud",
-            "¶¾Îíµ¯",
+            "æ¯’é›¾å¼¹",
             1,
             TargetType::Enemy,
             {
@@ -186,12 +186,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ·­¹ö£º×Ô¼º»ñµÃ 8 µã»¤¶Ü
+    // ç¿»æ»šï¼šè‡ªå·±è·å¾— 8 ç‚¹æŠ¤ç›¾
     cards.emplace(
         "card_roll",
         CardDefinition(
             "card_roll",
-            "·­¹ö",
+            "ç¿»æ»š",
             1,
             TargetType::None,
             {
@@ -200,12 +200,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // Çá²½£º×Ô¼º»ñµÃ 5 µã»¤¶Ü£¬È»ºó³é 1 ÕÅÅÆ
+    // è½»æ­¥ï¼šè‡ªå·±è·å¾— 5 ç‚¹æŠ¤ç›¾ï¼Œç„¶åæŠ½ 1 å¼ ç‰Œ
     cards.emplace(
         "card_light_step",
         CardDefinition(
             "card_light_step",
-            "Çá²½",
+            "è½»æ­¥",
             1,
             TargetType::None,
             {
@@ -215,12 +215,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // Õ½Êõ¹Û²ì£º×Ô¼º³é 3 ÕÅÅÆ
+    // æˆ˜æœ¯è§‚å¯Ÿï¼šè‡ªå·±æŠ½ 3 å¼ ç‰Œ
     cards.emplace(
         "card_observe",
         CardDefinition(
             "card_observe",
-            "Õ½Êõ¹Û²ì",
+            "æˆ˜æœ¯è§‚å¯Ÿ",
             1,
             TargetType::None,
             {
@@ -229,12 +229,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // Å¨Ëõ¶¾¼Á£º¶ÔÑ¡ÖĞµÄµĞÈËÊ©¼Ó 7 ²ãÖĞ¶¾
+    // æµ“ç¼©æ¯’å‰‚ï¼šå¯¹é€‰ä¸­çš„æ•Œäººæ–½åŠ  7 å±‚ä¸­æ¯’
     cards.emplace(
         "card_concentrated_poison",
         CardDefinition(
             "card_concentrated_poison",
-            "Å¨Ëõ¶¾¼Á",
+            "æµ“ç¼©æ¯’å‰‚",
             2,
             TargetType::Enemy,
             {
@@ -243,13 +243,13 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ´©Í¸¶¾¼ı£ºÔì³É 10 µãÉËº¦£¬ÔÙÊ©¼Ó 3 ²ãÖĞ¶¾
-    // ×¢Òâ£ºÖ±½ÓÉËº¦²»ÎŞÊÓ»¤¶Ü
+    // ç©¿é€æ¯’ç®­ï¼šé€ æˆ 10 ç‚¹ä¼¤å®³ï¼Œå†æ–½åŠ  3 å±‚ä¸­æ¯’
+    // æ³¨æ„ï¼šç›´æ¥ä¼¤å®³ä¸æ— è§†æŠ¤ç›¾
     cards.emplace(
         "card_piercing_poison_arrow",
         CardDefinition(
             "card_piercing_poison_arrow",
-            "´©Í¸¶¾¼ı",
+            "ç©¿é€æ¯’ç®­",
             2,
             TargetType::Enemy,
             {
@@ -259,12 +259,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ¶¾ïÚ£º¶ÔÑ¡ÖĞµÄµĞÈËÊ©¼Ó 1 ²ãÖĞ¶¾
+    // æ¯’é•–ï¼šå¯¹é€‰ä¸­çš„æ•Œäººæ–½åŠ  1 å±‚ä¸­æ¯’
     cards.emplace(
         "card_poison_dart",
         CardDefinition(
             "card_poison_dart",
-            "¶¾ïÚ",
+            "æ¯’é•–",
             0,
             TargetType::Enemy,
             {
@@ -273,14 +273,14 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ==================== ÒÅÎï¶¨Òå ====================
+    // ==================== é—ç‰©å®šä¹‰ ====================
 
-// ĞĞ¾ü±³°ü£ºÕ½¶·¿ªÊ¼Ê±£¬³ÖÓĞÕß³é 2 ÕÅÅÆ
+// è¡Œå†›èƒŒåŒ…ï¼šæˆ˜æ–—å¼€å§‹æ—¶ï¼ŒæŒæœ‰è€…æŠ½ 2 å¼ ç‰Œ
     relics.emplace(
         "relic_supply_pack",
         RelicDefinition(
             "relic_supply_pack",
-            "ĞĞ¾ü±³°ü",
+            "è¡Œå†›èƒŒåŒ…",
             BattleEventType::BattleStarted,
             {
                 EffectDefinition(
@@ -292,12 +292,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ÊØ»¤»ÕÕÂ£º³ÖÓĞÕß³É¹¦´ò³ö¿¨ÅÆºó£¬»ñµÃ 1 µã»¤¶Ü
+    // å®ˆæŠ¤å¾½ç« ï¼šæŒæœ‰è€…æˆåŠŸæ‰“å‡ºå¡ç‰Œåï¼Œè·å¾— 1 ç‚¹æŠ¤ç›¾
     relics.emplace(
         "relic_guard_badge",
         RelicDefinition(
             "relic_guard_badge",
-            "ÊØ»¤»ÕÕÂ",
+            "å®ˆæŠ¤å¾½ç« ",
             BattleEventType::CardPlayed,
             {
                 EffectDefinition(
@@ -309,12 +309,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ¶¾Õë»ú¹Ø£º³ÖÓĞÕß»ØºÏ½áÊøÊ±£¬¶ÔÄ¿±êµĞÈËÊ©¼Ó 1 ²ãÖĞ¶¾
+    // æ¯’é’ˆæœºå…³ï¼šæŒæœ‰è€…å›åˆç»“æŸæ—¶ï¼Œå¯¹ç›®æ ‡æ•Œäººæ–½åŠ  1 å±‚ä¸­æ¯’
     relics.emplace(
         "relic_poison_device",
         RelicDefinition(
             "relic_poison_device",
-            "¶¾Õë»ú¹Ø",
+            "æ¯’é’ˆæœºå…³",
             BattleEventType::PlayerTurnEnded,
             {
                 EffectDefinition(
@@ -325,14 +325,14 @@ GameContentProvider::GameContentProvider()
             }
         )
     );
-    // ==================== ½ÇÉ«¶¨Òå ====================
+    // ==================== è§’è‰²å®šä¹‰ ====================
 
-// Õ½Ê¿£º80 µãÉúÃü£¬3 µã×î´óÄÜÁ¿£¬10 ÕÅ³õÊ¼ÅÆ
+// æˆ˜å£«ï¼š80 ç‚¹ç”Ÿå‘½ï¼Œ3 ç‚¹æœ€å¤§èƒ½é‡ï¼Œ10 å¼ åˆå§‹ç‰Œ
     characters.emplace(
         "character_warrior",
         CharacterDefinition(
             "character_warrior",
-            "Õ½Ê¿",
+            "æˆ˜å£«",
             80,
             3,
             {
@@ -352,12 +352,12 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ÓÎÏÀ£º70 µãÉúÃü£¬3 µã×î´óÄÜÁ¿£¬10 ÕÅ³õÊ¼ÅÆ
+    // æ¸¸ä¾ ï¼š70 ç‚¹ç”Ÿå‘½ï¼Œ3 ç‚¹æœ€å¤§èƒ½é‡ï¼Œ10 å¼ åˆå§‹ç‰Œ
     characters.emplace(
         "character_ranger",
         CharacterDefinition(
             "character_ranger",
-            "ÓÎÏÀ",
+            "æ¸¸ä¾ ",
             70,
             3,
             {
@@ -377,15 +377,15 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ==================== µĞÈË¶¨Òå ====================
+    // ==================== æ•Œäººå®šä¹‰ ====================
 
-// É½Ôô£ºÆÕÍ¨µĞÈË£¬34 µãÉúÃü
-// ³õÊ¼ÒâÍ¼£º¹¥»÷£¬Ôì³É 7 µãÉËº¦
+// å±±è´¼ï¼šæ™®é€šæ•Œäººï¼Œ34 ç‚¹ç”Ÿå‘½
+// åˆå§‹æ„å›¾ï¼šæ”»å‡»ï¼Œé€ æˆ 7 ç‚¹ä¼¤å®³
     enemies.emplace(
         "enemy_bandit",
         EnemyDefinition(
             "enemy_bandit",
-            "É½Ôô",
+            "å±±è´¼",
             34,
             EnemyIntent(
                 EnemyActionType::Attack,
@@ -394,13 +394,13 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // ¶¾¼ıÊÖ£ºÆÕÍ¨µĞÈË£¬28 µãÉúÃü
-    // ³õÊ¼ÒâÍ¼£º¶ÔÍæ¼ÒÊ©¼Ó 2 ²ãÖĞ¶¾
+    // æ¯’ç®­æ‰‹ï¼šæ™®é€šæ•Œäººï¼Œ28 ç‚¹ç”Ÿå‘½
+    // åˆå§‹æ„å›¾ï¼šå¯¹ç©å®¶æ–½åŠ  2 å±‚ä¸­æ¯’
     enemies.emplace(
         "enemy_poison_archer",
         EnemyDefinition(
             "enemy_poison_archer",
-            "¶¾¼ıÊÖ",
+            "æ¯’ç®­æ‰‹",
             28,
             EnemyIntent(
                 EnemyActionType::ApplyPoison,
@@ -409,13 +409,13 @@ GameContentProvider::GameContentProvider()
         )
     );
 
-    // É½Õ¯Ê×Áì£ºÊ×Áì£¬110 µãÉúÃü
-    // ³õÊ¼ÒâÍ¼£º¹¥»÷£¬Ôì³É 9 µãÉËº¦
+    // å±±å¯¨é¦–é¢†ï¼šé¦–é¢†ï¼Œ110 ç‚¹ç”Ÿå‘½
+    // åˆå§‹æ„å›¾ï¼šæ”»å‡»ï¼Œé€ æˆ 9 ç‚¹ä¼¤å®³
     enemies.emplace(
         "enemy_bandit_leader",
         EnemyDefinition(
             "enemy_bandit_leader",
-            "É½Õ¯Ê×Áì",
+            "å±±å¯¨é¦–é¢†",
             110,
             EnemyIntent(
                 EnemyActionType::Attack,
@@ -501,6 +501,6 @@ const IEnemyBehavior* GameContentProvider::findEnemyBehavior(
     }
 
 
-    // ÆäËûÎ´ÊµÏÖµÄµĞÈËĞĞÎª
+    // å…¶ä»–æœªå®ç°çš„æ•Œäººè¡Œä¸º
     return nullptr;
 }

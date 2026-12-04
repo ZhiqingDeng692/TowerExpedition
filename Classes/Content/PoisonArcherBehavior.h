@@ -2,7 +2,7 @@
 
 #include "../Common/IEnemyBehavior.h"
 
-// 毒箭手的行动策略
+// 姣掔鎵嬬殑琛屽姩绛栫暐
 class PoisonArcherBehavior : public IEnemyBehavior
 {
 public:

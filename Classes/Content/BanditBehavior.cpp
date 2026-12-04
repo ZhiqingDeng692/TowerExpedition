@@ -6,7 +6,7 @@ EnemyIntent BanditBehavior::selectIntent(
 {
     int round = context.getCurrentRound();
 
-    // µÚ 2¡¢5¡¢8¡­¡­»ØºÏ£ºÉ½Ôô¸ø×Ô¼ºÔö¼Ó 5 µã»¤¶Ü
+    // ç¬¬ 2ã€5ã€8â€¦â€¦å›åˆï¼šå±±è´¼ç»™è‡ªå·±å¢åŠ  5 ç‚¹æŠ¤ç›¾
     if (round % 3 == 2)
     {
         return EnemyIntent(
@@ -21,29 +21,29 @@ EnemyIntent BanditBehavior::selectIntent(
         );
     }
 
-    // Ñ°ÕÒµ±Ç°ÉúÃüÖµ×îµÍµÄ´æ»îÍæ¼Ò
+    // å¯»æ‰¾å½“å‰ç”Ÿå‘½å€¼æœ€ä½çš„å­˜æ´»ç©å®¶
     const PlayerState* targetPlayer = nullptr;
 
     for (const PlayerState& player : context.getPlayers())
     {
-        // µ±Ç°ÉúÃüÖµ²»´óÓÚ 0£¬±íÊ¾Íæ¼ÒÒÑËÀÍö
+        // å½“å‰ç”Ÿå‘½å€¼ä¸å¤§äº 0ï¼Œè¡¨ç¤ºç©å®¶å·²æ­»äº¡
         if (player.getHp() <= 0)
         {
             continue;
         }
 
-        // µÚÒ»¸ö´æ»îÍæ¼Ò£¬»òÉúÃüÖµ¸üµÍµÄÍæ¼Ò£¬³ÉÎªµ±Ç°Ä¿±ê
+        // ç¬¬ä¸€ä¸ªå­˜æ´»ç©å®¶ï¼Œæˆ–ç”Ÿå‘½å€¼æ›´ä½çš„ç©å®¶ï¼Œæˆä¸ºå½“å‰ç›®æ ‡
         if (targetPlayer == nullptr || player.getHp() < targetPlayer->getHp())
         {
             targetPlayer = &player;
         }
     }
 
-    // µÚ 3¡¢6¡¢9¡­¡­»ØºÏ¹¥»÷ 10 µã£¬ÆäËû¹¥»÷»ØºÏÎª 7 µã
+    // ç¬¬ 3ã€6ã€9â€¦â€¦å›åˆæ”»å‡» 10 ç‚¹ï¼Œå…¶ä»–æ”»å‡»å›åˆä¸º 7 ç‚¹
     int damage = (round % 3 == 0) ? 10 : 7;
 
-    // Ã»ÓĞ´æ»îÍæ¼ÒÊ±£¬·µ»ØÃ»ÓĞÄ¿±êµÄ¹¥»÷ÒâÍ¼
-    // Õı³£Õ½¶·ÖĞ£¬A Ó¦ÔÚ´ËÇé¿öÏÂ´¦ÀíÕ½¶·½áÊø
+    // æ²¡æœ‰å­˜æ´»ç©å®¶æ—¶ï¼Œè¿”å›æ²¡æœ‰ç›®æ ‡çš„æ”»å‡»æ„å›¾
+    // æ­£å¸¸æˆ˜æ–—ä¸­ï¼ŒA åº”åœ¨æ­¤æƒ…å†µä¸‹å¤„ç†æˆ˜æ–—ç»“æŸ
     if (targetPlayer == nullptr)
     {
         return EnemyIntent(
@@ -52,7 +52,7 @@ EnemyIntent BanditBehavior::selectIntent(
         );
     }
 
-    // ÓĞ´æ»îÍæ¼Ò£º·µ»Ø¹¥»÷ÒâÍ¼ºÍ¾ßÌåÄ¿±ê
+    // æœ‰å­˜æ´»ç©å®¶ï¼šè¿”å›æ”»å‡»æ„å›¾å’Œå…·ä½“ç›®æ ‡
     return EnemyIntent(
         EnemyActionType::Attack,
         damage,
