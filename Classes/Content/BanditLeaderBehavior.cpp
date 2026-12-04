@@ -51,29 +51,19 @@ EnemyIntent BanditLeaderBehavior::selectIntent(
         );
     }
 
-    // 其他攻击回合：寻找生命比例最低的存活玩家
+    // 其他攻击回合：寻找当前生命值最低的存活玩家
     const PlayerState* targetPlayer = nullptr;
 
     for (const PlayerState& player : context.getPlayers())
     {
-        if (player.getHp() <= 0 || player.getMaxHp() <= 0)
+        // 跳过已死亡的玩家
+        if (player.getHp() <= 0)
         {
             continue;
         }
 
-        if (targetPlayer == nullptr)
-        {
-            targetPlayer = &player;
-            continue;
-        }
-
-        if (
-            static_cast<long long>(player.getHp())
-            * targetPlayer->getMaxHp()
-            <
-            static_cast<long long>(targetPlayer->getHp())
-            * player.getMaxHp()
-            )
+        // 第一个存活玩家，或生命值更低的玩家，成为当前目标
+        if (targetPlayer == nullptr || player.getHp() < targetPlayer->getHp())
         {
             targetPlayer = &player;
         }
