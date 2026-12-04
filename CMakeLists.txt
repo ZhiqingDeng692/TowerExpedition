@@ -3,7 +3,7 @@
 # Copyright (c) 2013-2014 cocos2d-x.org
 # Copyright (c) 2015-2017 Chukong Technologies Inc.
 #
-# http://www.cocos2d-x.org
+# http://cocos2d-x.org
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -29,6 +29,15 @@ cmake_minimum_required(VERSION 3.12)
 set(APP_NAME TowerExpedition)
 
 project(${APP_NAME})
+
+# ==================================================
+# UTF-8 编码设置
+# ==================================================
+
+# MSVC 使用 UTF-8 编译游戏项目源代码
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
 
 if(XCODE)
     if(NOT DEFINED CMAKE_XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET)
@@ -192,7 +201,17 @@ set(all_code_files
 
 if(NOT ANDROID)
 
-    add_executable(${APP_NAME} ${all_code_files} "Classes/Common/BattleTypes.h" "Classes/Common/BattleConfig.h" "Classes/Common/BattleState.h" "Classes/Common/ActionResult.h" "Classes/Common/IBattleController.h" "Classes/Common/BattleEvents.h" "Classes/Common/IBattleContentProvider.h" "Classes/Common/EnemyIntent.h" "Classes/Common/IEnemyBehavior.h")
+    add_executable(${APP_NAME} ${all_code_files}
+        "Classes/Common/BattleTypes.h"
+        "Classes/Common/BattleConfig.h"
+        "Classes/Common/BattleState.h"
+        "Classes/Common/ActionResult.h"
+        "Classes/Common/IBattleController.h"
+        "Classes/Common/BattleEvents.h"
+        "Classes/Common/IBattleContentProvider.h"
+        "Classes/Common/EnemyIntent.h"
+        "Classes/Common/IEnemyBehavior.h"
+    )
 
 else()
 
@@ -220,6 +239,15 @@ target_include_directories(${APP_NAME}
     PRIVATE Classes
     PRIVATE ${COCOS2DX_ROOT_PATH}/cocos/audio/include/
 )
+
+# ==================================================
+# UTF-8 编译选项
+# ==================================================
+
+# 确保游戏项目的 C++ 源文件使用 UTF-8 编码
+if(MSVC)
+    target_compile_options(${APP_NAME} PRIVATE /utf-8)
+endif()
 
 # ==================================================
 # 游戏资源和平台配置
