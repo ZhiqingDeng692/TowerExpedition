@@ -250,6 +250,17 @@ if(BUILD_TESTING)
     endif()
 
     add_test(NAME NetworkProtocolTests COMMAND NetworkProtocolTests)
+
+    add_executable(RoomManagerTests
+        Tests/Network/RoomManagerTests.cpp
+        Classes/Network/RoomManager.cpp
+        Classes/Network/RoomState.cpp
+    )
+
+    target_include_directories(RoomManagerTests PRIVATE Classes)
+    target_compile_features(RoomManagerTests PRIVATE cxx_std_17)
+
+    add_test(NAME RoomManagerTests COMMAND RoomManagerTests)
 endif()
 
 if(APPLE)
