@@ -1,6 +1,5 @@
 ﻿#include "Scenes/BattlePrototypeScene.h"
 
-#include "HelloWorldScene.h"
 #include "Adventure/DemoAdventure.h"
 #include "Adventure/ChapterAdventure.h"
 #include "Content/GameContentProvider.h"
@@ -28,8 +27,6 @@ const int kPageSize = 5;
 const float kWidth = 1280;
 const float kHeight = 720;
 // Desktop window size; the 1280 x 720 layout scales to fit this window.
-const float kWindowWidth = 1600;
-const float kWindowHeight = 900;
 
 Rect playerBounds() { return Rect(32, 354, 248, 226); }
 Rect enemyBounds(std::size_t index) { return Rect(628 + index * 316, 354, 304, 226); }
@@ -115,6 +112,29 @@ void previewActor(Node* parent, const Vec2& center, const std::string& path,
     sprite->runAction(RepeatForever::create(Animate::create(Animation::createWithSpriteFrames(frames, 0.14f))));
 }
 
+void playerActor(Node* parent, const Vec2& center, const CharacterId& role, float height, bool alive) {
+    if (role != "character_warrior" && role != "character_ranger") {
+        previewActor(parent, center, "LocalPreview/sprout/player.png", 16, 16, 4, height / 16, alive, true);
+        return;
+    }
+    const char* path = role == "character_warrior" ? "Characters/warrior.png" : "Characters/ranger.png";
+    auto sprite = Sprite::create(path);
+    if (!sprite) {
+        portrait(parent, center, kMuted);
+        return;
+    }
+    sprite->getTexture()->setAliasTexParameters();
+    sprite->setScale(height / sprite->getContentSize().height);
+    sprite->setPosition(center);
+    parent->addChild(sprite, 1);
+    if (alive) {
+        auto lift = MoveBy::create(0.72f, Vec2(0, 2));
+        sprite->runAction(RepeatForever::create(Sequence::create(lift, lift->reverse(), nullptr)));
+    } else {
+        sprite->setOpacity(105);
+    }
+}
+
 void gardenBackdrop(Node* parent) {
     const std::string grass = "LocalPreview/sprout/grass.png";
     if (FileUtils::getInstance()->isFileExist(grass)) {
@@ -169,26 +189,9 @@ bool BattlePrototypeScene::init() {
     return true;
 }
 
-void BattlePrototypeScene::onEnter() {
-    Scene::onEnter();
-    auto director = Director::getInstance();
-    previousStats_ = director->isDisplayStats();
-    director->setDisplayStats(false);
-    previousFrameSize_ = director->getOpenGLView()->getFrameSize();
-#if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
-    director->getOpenGLView()->setFrameSize(kWindowWidth, kWindowHeight);
-#endif
-    layoutCanvas();
-}
-
 void BattlePrototypeScene::onExit() {
     unschedule("prototype-submit");
     clearDrag();
-    auto director = Director::getInstance();
-    director->setDisplayStats(previousStats_);
-#if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
-    director->getOpenGLView()->setFrameSize(previousFrameSize_.width, previousFrameSize_.height);
-#endif
     Scene::onExit();
 }
 
@@ -218,22 +221,32 @@ void BattlePrototypeScene::render() {
     if (!run_) {
         panel(canvas_, Rect(0, 0, kWidth, kHeight), kBackground);
         gardenBackdrop(canvas_);
-        label(canvas_, u8"山道要塞 · 选择角色", 365, 550, 38);
-        int x = 340;
+        label(canvas_, u8"山道要塞 · 选择角色", 165, 665, 36);
+        float x = 165;
         for (const CharacterId id : {"character_warrior", "character_ranger"}) {
             const auto* role = content_->findCharacter(id);
-            button(canvas_, Rect(x, 360, 268, 70), role->getName() + u8" · 生命 " +
-                std::to_string(role->getMaxHp()), true, [this, id]() { startChapter(id); }, true);
-            x += 320;
+            const bool warrior = id == "character_warrior";
+            const Color3B accent = warrior ? Color3B(145, 73, 51) : kMint;
+            auto card = panel(canvas_, Rect(x, 258, 458, 305), kPanel);
+            outline(card, 458, 305, accent);
+            panel(card, Rect(2, 2, 178, 301), warrior ? Color3B(248, 229, 203) : Color3B(224, 237, 214));
+            playerActor(card, Vec2(91, 155), id, 155, true);
+            label(card, role->getName(), 202, 267, 32, accent);
+            label(card, u8"生命 " + std::to_string(role->getMaxHp()) + u8"   能量 " +
+                std::to_string(role->getMaxEnergy()), 203, 212, 18);
+            label(card, warrior ? u8"举盾挡下攻击，\n再用盾击还手。" : u8"用毒箭叠加中毒，\n靠抽牌寻找下一击。", 203, 160, 18, kMuted);
+            button(card, Rect(202, 30, 226, 46), u8"选择" + role->getName(), true,
+                [this, id]() { startChapter(id); }, true);
+            x += 492;
         }
-        button(canvas_, Rect(490, 230, 300, 52), u8"练习冒险（演示卡组）", true, [this]() {
+        button(canvas_, Rect(490, 165, 300, 52), u8"练习冒险（演示卡组）", true, [this]() {
             chapter_ = false;
             content_ = createDemoContentProvider();
             run_ = createDemoAdventureRun();
             message_ = u8"请选择一条练习路线。";
             render();
         });
-        button(canvas_, Rect(490, 142, 300, 48), u8"返回首页", true, [this]() { returnToSample(); });
+        button(canvas_, Rect(490, 96, 300, 48), u8"退出游戏", true, []() { Director::getInstance()->end(); });
         layoutCanvas();
         return;
     }
@@ -253,7 +266,6 @@ void BattlePrototypeScene::render() {
     gardenBackdrop(canvas_);
     label(canvas_, chapter_ ? u8"尖塔远征  /  山道要塞" : u8"尖塔远征  /  春日花园", 32, 692, 28);
     label(canvas_, chapter_ ? content_->findCharacter(run_->players().front().getCharacterId())->getName() : u8"小猫旅人的花园漫步", 32, 650, 16, kMuted);
-    button(canvas_, Rect(972, 652, 126, 40), u8"返回示例", true, [this]() { returnToSample(); });
     button(canvas_, Rect(1112, 652, 136, 40), u8"重新冒险", true, [this]() { resetDemo(); });
     label(canvas_, run_->currentNode()->title + u8"     回合 " + std::to_string(state.turn) +
         (state.finished ? u8"  /  已结束" : waiting_ ? u8"  /  等待反馈…" : state.localTurn ? u8"  /  你的回合" : u8"  /  等待行动者"),
@@ -264,7 +276,7 @@ void BattlePrototypeScene::render() {
     player->setBackGroundColorOpacity(180);
     if (canAct && selected && selected->target == TargetType::Player) outline(player, 248, 226, kMint);
     label(player, state.playerName + u8"  /  本地玩家", 18, 210, 20);
-    previewActor(player, Vec2(124, 126), "LocalPreview/sprout/player.png", 16, 16, 4, 6, state.hp > 0, true);
+    playerActor(player, Vec2(124, 126), run_->players().front().getCharacterId(), 98, state.hp > 0);
     healthBar(player, 18, 55, 212, state.hp, state.maxHp);
     label(player, u8"生命 " + std::to_string(state.hp) + " / " + std::to_string(state.maxHp), 18, 47, 18);
     label(player, u8"护盾 " + std::to_string(state.shield) + u8"   中毒 " + std::to_string(state.poison), 18, 23, 16, kMuted);
@@ -375,16 +387,17 @@ bool BattlePrototypeScene::inBattle() const {
 }
 
 void BattlePrototypeScene::renderAdventure() {
+    if (chapter_ && run_->phase() == RunPhase::Map) { renderChapterMap(); return; }
+    if (run_->phase() == RunPhase::Campfire) { renderCampfire(false); return; }
     panel(canvas_, Rect(0, 0, kWidth, kHeight), kBackground);
     label(canvas_, chapter_ ? u8"尖塔远征  /  山道要塞" : u8"尖塔远征  /  春日花园", 32, 692, 28);
     label(canvas_, chapter_ ? content_->findCharacter(run_->players().front().getCharacterId())->getName() : u8"小猫旅人的花园漫步", 32, 650, 16, kMuted);
-    button(canvas_, Rect(972, 652, 126, 40), u8"返回示例", true, [this]() { returnToSample(); });
     button(canvas_, Rect(1112, 652, 136, 40), u8"重新冒险", true, [this]() { resetDemo(); });
     const auto& player = run_->players().front();
     auto summary = panel(canvas_, Rect(32, 558, 1216, 62), Color3B(229, 237, 211));
     label(summary, u8"生命 " + std::to_string(player.getHp()) + " / " + std::to_string(player.getMaxHp()) +
         u8"      卡组 " + std::to_string(player.getDeck().size()) + u8" 张      已完成 " +
-        std::to_string(run_->completedCount()) + u8" / 3 处", 20, 42, 20, kMint);
+        std::to_string(run_->completedCount()) + (chapter_ ? u8" / 7 处    金币 " + std::to_string(run_->coins()) : u8" / 3 处"), 20, 42, 20, kMint);
     std::string relics;
     for (const auto& id : player.getRelics()) {
         const auto* definition = content_->findRelic(id);
@@ -396,7 +409,7 @@ void BattlePrototypeScene::renderAdventure() {
     else if (run_->phase() == RunPhase::Reward) renderRewards();
     else renderResult();
     label(canvas_, message_, 40, 75, 18, error_ ? kRed : kMint, Size(1190, 52));
-    label(canvas_, chapter_ ? u8"组合战后领取补给，再前往山寨首领。" : u8"练习冒险 · 演示卡组", 32, 23, 15, kMuted);
+    label(canvas_, chapter_ ? u8"营火可休息、强化或移除一张牌。" : u8"练习冒险 · 演示卡组", 32, 23, 15, kMuted);
     label(canvas_, "Art: Cup Nooble / Faultbox", 1005, 23, 13, kMuted);
 }
 
@@ -407,10 +420,122 @@ void BattlePrototypeScene::startChapter(const CharacterId& character) {
     render();
 }
 
+namespace {
+Vec2 mapPoint(const MapNode& node) {
+    return Vec2(432 + 167 * node.lane, 104 + 82 * (node.floor - 1));
+}
+
+void drawMapMark(DrawNode* ink, Vec2 p, NodeKind kind, bool boss, Color4F c) {
+    auto stroke = [&](int x, int y, int xx, int yy) {
+        ink->drawSegment(p + Vec2(x,y), p + Vec2(xx,yy), 1.8f, c);
+    };
+    if (boss) {
+        for (int x : {-12, 0, 12}) ink->drawSolidCircle(p + Vec2(x,6), 2, 0, 10, c);
+        stroke(-12,5,-9,-6); stroke(-9,-6,9,-6); stroke(9,-6,12,5);
+        stroke(-12,5,-5,0); stroke(-5,0,0,7); stroke(0,7,5,0); stroke(5,0,12,5);
+    } else if (kind == NodeKind::Campfire) {
+        ink->drawTriangle(p+Vec2(-8,-4), p+Vec2(1,12), p+Vec2(8,-4), c);
+        stroke(-9,-8,9,-5); stroke(-9,-5,9,-8);
+    } else if (kind == NodeKind::Shop) {
+        stroke(-10,2,10,2); stroke(-10,2,-6,8); stroke(-6,8,7,8); stroke(7,8,10,2);
+        stroke(-7,1,-7,-8); stroke(7,1,7,-8); stroke(-7,-8,7,-8);
+    } else {
+        stroke(-8,-8,8,8); stroke(-8,8,8,-8); stroke(-9,-3,-3,-9); stroke(3,-9,9,-3);
+    }
+}
+}
+
+void BattlePrototypeScene::renderChapterMap() {
+    panel(canvas_, Rect(0,0,kWidth,kHeight), Color3B(36,58,49));
+    auto side = panel(canvas_, Rect(24,24,289,672), Color3B(248,241,217));
+    label(side, u8"山道要塞", 24, 637, 32);
+    const auto& player = run_->players().front();
+    label(side, content_->findCharacter(player.getCharacterId())->getName(), 26, 578, 24, kMint);
+    label(side, u8"生命 " + std::to_string(player.getHp()) + " / " + std::to_string(player.getMaxHp()) +
+        u8"    金币 " + std::to_string(run_->coins()), 26, 531, 18);
+    label(side, u8"已走过 " + std::to_string(run_->completedCount()) + u8" / 7 层", 26, 490, 18);
+    label(side, u8"从山脚向上行进。\n沿虚线选择金圈地点。", 26, 426, 18);
+    label(side, u8"营火 · 休息、强化或删牌\n商店 · 购买职业牌", 26, 317, 17, kMuted);
+    label(side, message_, 26, 195, 16, kMint, Size(235,104));
+    button(side, Rect(24,26,241,44), u8"重新冒险", true, [this](){ resetDemo(); });
+    const auto& nodes = run_->nodes();
+    auto ink = DrawNode::create(); canvas_->addChild(ink);
+    for (const auto& node : nodes) {
+        for (const auto& id : node.next) {
+            const auto next = std::find_if(nodes.begin(),nodes.end(),[&](const MapNode& n){return n.id==id;});
+            const Vec2 a = mapPoint(node), b = mapPoint(*next), delta = b-a;
+            const bool active = node.status == NodeStatus::Completed &&
+                (next->status == NodeStatus::Completed || next->status == NodeStatus::Available);
+            const Color4F color = active ? Color4F(1,.77f,.4f,1) : Color4F(.50f,.58f,.45f,1);
+            const float length = delta.length();
+            for (float d=0; d<length; d+=12) {
+                ink->drawSegment(a+delta*(d/length), a+delta*(std::min(d+6,length)/length), 1, color);
+            }
+        }
+    }
+    for (const auto& node : nodes) {
+        const Vec2 p = mapPoint(node);
+        const bool available = node.status == NodeStatus::Available;
+        const bool done = node.status == NodeStatus::Completed;
+        const Color4F ring = available ? Color4F(1,.78f,.39f,1) :
+            done ? Color4F(.62f,.88f,.66f,1) : Color4F(.38f,.49f,.39f,1);
+        ink->drawSolidCircle(p, node.finalEncounter ? 26 : 22, 0, 40, ring);
+        ink->drawSolidCircle(p, node.finalEncounter ? 23 : 19, 0, 40, Color4F(.16f,.23f,.19f,1));
+        drawMapMark(ink,p,node.kind,node.finalEncounter,ring);
+        auto name = label(canvas_,node.title,p.x-73,p.y-23,15,
+            available ? Color3B(255,222,154) : Color3B(201,216,194),Size(146,24));
+        name->setAlignment(TextHAlignment::CENTER,TextVAlignment::TOP);
+        if (available) {
+            auto hit = ui::Layout::create(); hit->setContentSize(Size(124,68));
+            hit->setPosition(p-Vec2(62,41)); canvas_->addChild(hit,4); hit->setTouchEnabled(true);
+            const auto id=node.id;
+            hit->addClickEventListener([this,id](Ref*){ enterNode(id); });
+        }
+    }
+}
+
+void BattlePrototypeScene::settleCamp(CampAction action, const CardId& card) {
+    auto result = run_->useCampfire(action, card);
+    message_ = result.message;
+    error_ = !result.accepted;
+    render();
+}
+
+void BattlePrototypeScene::renderCampfire(bool removing) {
+    canvas_->removeAllChildren();
+    panel(canvas_, Rect(0,0,kWidth,kHeight), Color3B(38,58,48));
+    auto sheet = panel(canvas_, Rect(265,95,750,532), kPanel);
+    auto flame = DrawNode::create(); sheet->addChild(flame);
+    drawMapMark(flame,Vec2(375,475),NodeKind::Campfire,false,Color4F(.84f,.46f,.16f,1));
+    auto title = label(sheet, removing ? u8"选择移除的牌" : u8"林间营火", 0,445,32,kText,Size(750,55));
+    title->setAlignment(TextHAlignment::CENTER,TextVAlignment::TOP);
+    const auto& player=run_->players().front();
+    const auto& deck=player.getDeck();
+    if (removing) {
+        std::vector<CardId> shown;
+        for (const auto& id : deck) {
+            if (std::find(shown.begin(),shown.end(),id)!=shown.end()) continue;
+            const int i=static_cast<int>(shown.size()); shown.push_back(id);
+            button(sheet,Rect(55+(i%3)*218,315-(i/3)*63,204,49),
+                content_->findCard(id)->getName()+u8" ×"+std::to_string(std::count(deck.begin(),deck.end(),id)),
+                true,[this,id](){settleCamp(CampAction::Remove,id);});
+        }
+        button(sheet,Rect(216,39,318,46),u8"返回营火",true,[this](){renderCampfire(false);});
+        return;
+    }
+    int heal=std::min(player.getMaxHp()-player.getHp(),player.getMaxHp()*run_->currentNode()->supplyPercent/100);
+    label(sheet,u8"每次停留可进行一项整备",255,382,20,kMuted);
+    button(sheet,Rect(145,278,460,54),u8"休息 · 恢复 "+std::to_string(heal)+u8" 点生命",heal>0,[this](){settleCamp(CampAction::Rest);});
+    button(sheet,Rect(145,209,460,54),u8"强化 · 打击 → "+content_->findCard(run_->currentNode()->forgedCard)->getName(),
+        std::find(deck.begin(),deck.end(),"card_strike")!=deck.end(),[this](){settleCamp(CampAction::Upgrade);});
+    button(sheet,Rect(145,140,460,54),u8"移除一张牌",deck.size()>1,[this](){renderCampfire(true);});
+    button(sheet,Rect(216,39,318,46),u8"直接离开",true,[this](){settleCamp(CampAction::Leave);});
+}
+
 void BattlePrototypeScene::renderMap() {
     label(canvas_, u8"选择下一处地点", 40, 534, 24);
     label(canvas_, u8"两条起始路线任选其一；完成奖励后，解锁后续地点。", 40, 497, 17, kMuted);
-    const Rect bounds[] = {Rect(230, 345, 260, 110), Rect(230, 195, 260, 110),
+    const std::vector<Rect> bounds = {Rect(230, 345, 260, 110), Rect(230, 195, 260, 110),
                            Rect(605, 270, 260, 110), Rect(980, 270, 260, 110)};
     const auto& nodes = run_->nodes();
     auto lines = DrawNode::create();
@@ -425,20 +550,25 @@ void BattlePrototypeScene::renderMap() {
             }
         }
     }
-    lines->drawSegment(Vec2(130, 325), Vec2(230, 400), 2, Color4F(Color4B(kMuted)));
-    lines->drawSegment(Vec2(130, 325), Vec2(230, 250), 2, Color4F(Color4B(kMuted)));
-    previewActor(canvas_, Vec2(105, 330), "LocalPreview/sprout/player.png", 16, 16, 4, 5, true, true);
-    label(canvas_, u8"出发", 80, 255, 19);
+    const float startX = chapter_ ? 64 : 105;
+    for (int i = 0; i < 2; ++i) {
+        lines->drawSegment(Vec2(startX + 24, 330), Vec2(bounds[i].getMinX(), bounds[i].getMidY()),
+            2, Color4F(Color4B(kMuted)));
+    }
+    playerActor(canvas_, Vec2(startX, 330), run_->players().front().getCharacterId(), 83, true);
+    label(canvas_, u8"出发", startX - 22, 255, 19);
     for (std::size_t i = 0; i < nodes.size(); ++i) {
         const auto& node = nodes[i];
         const bool available = node.status == NodeStatus::Available;
         auto item = panel(canvas_, bounds[i], available ? Color3B(221, 232, 207) : kPanel);
-        outline(item, 260, 110, available || node.status == NodeStatus::Completed ? kMint : Color3B(207, 218, 187));
+        outline(item, bounds[i].size.width, bounds[i].size.height, available || node.status == NodeStatus::Completed ? kMint : Color3B(207, 218, 187));
         label(item, node.title, 18, 92, 23, node.status == NodeStatus::Skipped ? kMuted : kText);
         const std::string status = available ? u8"可进入 · 点击开始" : node.status == NodeStatus::Completed ?
             u8"已完成" : node.status == NodeStatus::Skipped ? u8"本次未选择" : u8"尚未解锁";
         label(item, status, 18, 53, 18, available ? kMint : kMuted);
-        label(item, node.finalEncounter ? (chapter_ ? u8"首领战" : u8"最终练习战") : u8"普通战斗 · 战后选牌", 18, 26, 15, kMuted);
+        std::string detail = node.finalEncounter ? u8"首领战" : u8"普通战斗 · 战后选牌";
+        if (node.kind == NodeKind::Shop) detail = u8"职业牌 · 10 金币";
+        label(item, detail, 12, 26, 15, kMuted);
         item->setTouchEnabled(available);
         const auto id = node.id;
         item->addClickEventListener([this, id](Ref*) { enterNode(id); });
@@ -453,8 +583,9 @@ void BattlePrototypeScene::renderMap() {
 }
 
 void BattlePrototypeScene::renderRewards() {
-    label(canvas_, u8"战斗胜利  /  选择一张新卡牌", 40, 534, 26, kMint);
-    label(canvas_, u8"选择后立即加入当前卡组，下一场可以使用。生命保持战斗结束时的数值。", 40, 493, 17, kMuted);
+    const bool shop = run_->currentNode()->kind == NodeKind::Shop;
+    label(canvas_, shop ? u8"花径商店" : u8"战斗胜利  /  选择一张新卡牌", 40, 534, 26, kMint);
+    label(canvas_, shop ? u8"可购买一张职业牌，购买后继续上路。" : u8"选择后立即加入当前卡组，下一场可以使用。", 40, 493, 17, kMuted);
     const auto offerId = run_->reward().id;
     const auto& cards = run_->reward().cards;
     for (std::size_t i = 0; i < cards.size(); ++i) {
@@ -476,17 +607,17 @@ void BattlePrototypeScene::renderRewards() {
         }
         label(item, description, 24, 134, 20, kMuted, Size(300, 58));
         const auto cardId = cards[i];
-        button(item, Rect(24, 24, 300, 44), u8"选择并加入卡组", true,
+        button(item, Rect(24, 24, 300, 44), shop ? u8"购买 · 10 金币" : u8"选择并加入卡组", !shop || run_->coins() >= RunState::shopPrice(),
             [this, offerId, cardId]() { chooseReward(offerId, cardId); }, true);
     }
-    button(canvas_, Rect(520, 117, 240, 48), u8"跳过这次奖励", true,
+    button(canvas_, Rect(520, 117, 240, 48), shop ? u8"离开商店" : u8"跳过这次奖励", true,
         [this, offerId]() { skipReward(offerId); });
 }
 
 void BattlePrototypeScene::renderResult() {
     const bool won = run_->phase() == RunPhase::Victory;
     auto result = panel(canvas_, Rect(220, 180, 840, 330), kPanel);
-    previewActor(result, Vec2(420, 204), "LocalPreview/sprout/player.png", 16, 16, 4, 6, won, true);
+    playerActor(result, Vec2(420, 204), run_->players().front().getCharacterId(), 104, won);
     label(result, won ? u8"冒险完成！" : u8"这次冒险结束了", 220, 310, 32, won ? kMint : kRed);
     label(result, won ? u8"你已走完本章路线。" : u8"休息一下，再选一条路线重新出发吧。",
         160, 128, 22, kMuted);
@@ -500,6 +631,13 @@ void BattlePrototypeScene::enterNode(const std::string& nodeId) {
         return value.id == nodeId && value.status == NodeStatus::Available;
     });
     if (node == nodes.end()) return;
+    if (node->kind != NodeKind::Battle) {
+        const auto result = run_->enterNode(nodeId);
+        error_ = !result.accepted;
+        message_ = result.message;
+        render();
+        return;
+    }
     // Initialize successfully before committing the route selection.
     std::unique_ptr<IBattleController> controller;
     if (chapter_) controller.reset(new BattleEngine(*content_));
@@ -716,25 +854,23 @@ void BattlePrototypeScene::submit(BattleAction action) {
     if (!inBattle() || waiting_ || session_->state().finished || !session_->state().localTurn) return;
     action.expectedVersion = session_->state().version;
     action.playerId = session_->state().localPlayerId;
-    waiting_ = true;
-    error_ = false;
-    message_ = u8"等待演示控制器反馈…操作暂时锁定。";
+    const auto result = session_->submit(action);
+    error_ = !result.accepted;
+    message_ = result.message;
+    if (result.accepted) selectedId_ = 0;
+    const auto& state = session_->state();
+    if (state.finished) {
+        const auto completed = run_->finishBattle(session_->snapshot());
+        error_ = !completed.accepted;
+        message_ = completed.message;
+        page_ = 0;
+    } else if (result.accepted && action.type == ActionType::EndTurn && state.localTurn) {
+        page_ = 0;
+        message_ = u8"第 " + std::to_string(state.turn) + u8" 回合：能量 " +
+            std::to_string(state.energy) + " / " + std::to_string(state.maxEnergy) +
+            u8"，手牌 " + std::to_string(state.hand.size()) + u8" 张。";
+    }
     render();
-    // Scene-owned scheduling is cancelled on exit/reset. No raw scene callback in a network thread.
-    scheduleOnce([this, action](float) {
-        const auto result = session_->submit(action);
-        waiting_ = false;
-        error_ = !result.accepted;
-        message_ = result.message;
-        if (result.accepted) selectedId_ = 0;
-        if (session_->state().finished) {
-            const auto completed = run_->finishBattle(session_->snapshot());
-            error_ = !completed.accepted;
-            message_ = completed.message;
-            page_ = 0;
-        }
-        render();
-    }, 0.45f, "prototype-submit");
 }
 
 void BattlePrototypeScene::resetDemo() {
@@ -747,9 +883,4 @@ void BattlePrototypeScene::resetDemo() {
     selectedId_ = page_ = 0;
     message_ = u8"新的冒险已开始。请选择一条路线，卡组和进度已恢复初始状态。";
     render();
-}
-
-void BattlePrototypeScene::returnToSample() {
-    unschedule("prototype-submit");
-    Director::getInstance()->replaceScene(HelloWorld::createScene());
 }

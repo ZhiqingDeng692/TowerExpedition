@@ -54,6 +54,7 @@ private:
 
     // 是否已经开始战斗
     bool battleStarted_;
+    uint32_t roundShuffleSeed_ = 0;
 
     // 回合管理器
     TurnManager turnManager_;

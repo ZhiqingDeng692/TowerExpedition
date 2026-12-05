@@ -3,10 +3,15 @@
 
 #include <algorithm>
 #include <limits>
+#include <random>
 #include <set>
 
 #include "../Common/IEnemyBehavior.h"
 
+
+namespace {
+constexpr std::size_t turnHandSize = 5;
+}
 
 // 构造函数
 BattleEngine::BattleEngine(
@@ -58,7 +63,10 @@ ActionResult BattleEngine::startBattle(
     std::set<PlayerId> playerIds;
     std::set<EnemyId> enemyIds;
 
-    // 4. 检查并保存玩家状态
+    std::mt19937 random(config.getRandomSeed());
+    CardInstanceId nextCardId = 1;
+
+    // 4. 从永久牌组生成本场战斗的卡牌实例。
     for (const PlayerState& player : players)
     {
         // 检查玩家 ID 是否有效或重复
@@ -87,8 +95,25 @@ ActionResult BattleEngine::startBattle(
             );
         }
 
-        // 保留完整玩家状态
-        initializedPlayers.push_back(player);
+        std::vector<CardInstanceState> drawPile;
+        for (const CardId& card : player.getDeck())
+        {
+            if (!contentProvider_.findCard(card))
+                return ActionResult::Failure(ActionError::CardNotFound, "Unknown card in player deck.");
+            drawPile.emplace_back(nextCardId++, card);
+        }
+        std::shuffle(drawPile.begin(), drawPile.end(), random);
+        std::vector<CardInstanceState> hand;
+        while (player.getHp() > 0 && hand.size() < turnHandSize && !drawPile.empty())
+        {
+            hand.push_back(drawPile.back());
+            drawPile.pop_back();
+        }
+        initializedPlayers.emplace_back(
+            player.getPlayerId(), player.getCharacterId(), player.getHp(), player.getMaxHp(),
+            player.getShield(), player.getPoison(), player.getMaxEnergy(), player.getMaxEnergy(),
+            player.getDeck(), player.getRelics(), hand, drawPile,
+            std::vector<CardInstanceState>{}, std::vector<CardInstanceState>{});
     }
 
     // 5. 初始化敌人
@@ -152,6 +177,8 @@ ActionResult BattleEngine::startBattle(
             "Failed to resolve relic effects at battle start."
         );
     }
+
+    roundShuffleSeed_ = config.getRandomSeed();
 
     // 7. 初始化回合管理器
     if (!turnManager_.initialize(initializedPlayers))
@@ -1150,7 +1177,8 @@ void BattleEngine::beginNextRound(
     std::vector<EnemyState>& enemies
 )
 {
-    // 1. 恢复所有存活玩家的能量
+    std::mt19937 random(roundShuffleSeed_ + static_cast<uint32_t>(state_.getRound()));
+    // Restore energy and deal a fresh hand before the next player phase.
     for (PlayerState& player : players)
     {
         if (player.getHp() <= 0)
@@ -1158,7 +1186,19 @@ void BattleEngine::beginNextRound(
             continue;
         }
 
-        // 保留玩家所有数据，只恢复能量
+        auto discard = player.getDiscardPile();
+        discard.insert(discard.end(), player.getHand().begin(), player.getHand().end());
+        auto draw = player.getDrawPile();
+        std::vector<CardInstanceState> hand;
+        while (hand.size() < turnHandSize) {
+            if (draw.empty()) {
+                if (discard.empty()) break;
+                draw.swap(discard);
+                std::shuffle(draw.begin(), draw.end(), random);
+            }
+            hand.push_back(draw.back());
+            draw.pop_back();
+        }
         player = PlayerState(
             player.getPlayerId(),
             player.getCharacterId(),
@@ -1170,9 +1210,9 @@ void BattleEngine::beginNextRound(
             player.getMaxEnergy(),
             player.getDeck(),
             player.getRelics(),
-            player.getHand(),
-            player.getDrawPile(),
-            player.getDiscardPile(),
+            hand,
+            draw,
+            discard,
             player.getExhaustPile()
         );
     }

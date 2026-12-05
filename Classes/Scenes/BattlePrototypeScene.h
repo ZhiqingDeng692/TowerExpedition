@@ -10,7 +10,6 @@ class BattlePrototypeScene final : public cocos2d::Scene {
 public:
     CREATE_FUNC(BattlePrototypeScene);
     bool init() override;
-    void onEnter() override;
     void onExit() override;
     void update(float dt) override;
 
@@ -18,6 +17,9 @@ private:
     void render();
     void renderAdventure();
     void renderMap();
+    void renderChapterMap();
+    void renderCampfire(bool removing);
+    void settleCamp(tower::adventure::CampAction action, const CardId& card = {});
     void startChapter(const CharacterId& character);
     bool chapter_ = false;
     void renderRewards();
@@ -33,7 +35,6 @@ private:
     void changePage(int delta);
     void submit(tower::prototype::BattleAction action);
     void resetDemo();
-    void returnToSample();
     bool beginCardPress(CardInstanceId instanceId, cocos2d::Node* source, const cocos2d::Vec2& world);
     void moveCardPress(const cocos2d::Vec2& world);
     void endCardPress(const cocos2d::Vec2& world);
@@ -52,8 +53,6 @@ private:
     cocos2d::Label* feedbackLabel_ = nullptr;
     cocos2d::Vec2 pressStart_;
     cocos2d::Vec2 returnPosition_;
-    cocos2d::Size previousFrameSize_;
-    bool previousStats_ = false;
     bool waiting_ = false;
     bool error_ = false;
     bool dragging_ = false;
