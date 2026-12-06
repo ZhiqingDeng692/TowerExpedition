@@ -20,8 +20,14 @@ enum class RoomError
     NotHost,
     RoomNotReady,
     RoomNotWaiting,
-    RoomClosed
+    RoomClosed,
+    InvalidMessage,
+    UnauthorizedPlayer,
+    UnsupportedMessageType
 };
+
+// Returns a stable protocol-facing code for a room error.
+const char* roomErrorCode(RoomError error);
 
 class RoomResult
 {

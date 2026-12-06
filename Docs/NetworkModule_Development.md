@@ -8,7 +8,7 @@
 - 负责模块：联机系统与入口界面（D 模块）
 - 当前分支：`feature/network`
 - 技术环境：C++17、Cocos2d-x 4.0、CMake、Visual Studio 2022、WinSock2
-- 最后更新：2026-12-05
+- 最后更新：2026-12-06
 
 ## 2. 当前开发进度
 
@@ -24,28 +24,33 @@
 6. 网络消息公共信封和基础字段校验。
 7. TCP 回环、消息边界和线程退出测试。
 
-### 2.2 当前工作区：房间与准备流程核心
+提交 `8f4c0ec feat(room): add authoritative room state and rules` 完成了双人房间权威状态、角色选择、准备、开始、退出、版本号及对应规则测试。
+
+### 2.2 当前工作区：JSON 消息与房间协议接入
 
 当前尚未提交的代码完成了以下内容：
 
-1. 双人房间的权威状态模型。
-2. 房主和普通玩家身份记录。
-3. 加入、退出、角色选择、准备和取消准备。
-4. 防止重复加入、房间超员和角色重复占用。
-5. 只有房主可以在双方准备完成后开始游戏。
-6. 每次有效状态变化递增房间版本号。
-7. 独立的房间规则自动化测试。
+1. 新增独立的 `SelectCharacter` 消息类型。
+2. 使用项目内置 RapidJSON 把统一消息信封序列化为 JSON。
+3. 严格反序列化固定五字段信封并恢复 `NetworkMessage`。
+4. 拒绝非法 JSON、缺字段、多余字段、错误字段类型和未知消息类型。
+5. 反序列化后再次执行类型特定业务校验。
+6. 覆盖 JSON 往返、转义字符和异常输入的自动化测试。
+7. 房主端处理加入、选角色、准备、取消准备、开始和退出消息。
+8. 绑定远程连接身份，拒绝客户端冒充房主或更换 `playerId`。
+9. 成功时生成版本化 `RoomState` 快照，失败时返回稳定错误码。
+10. 严格解析房间快照并覆盖完整房间协议流程测试。
+11. 使用 `RoomSessionController` 在主线程连接网络事件、消息协议和房间处理器。
+12. 客户端只应用更高版本快照，显式忽略延迟到达的旧状态。
+13. 本机双端完成加入、选角色、准备、开始、拒绝和异常断开流程。
 
 ### 2.3 尚未完成
 
 以下内容是下一阶段任务，不属于当前已完成功能：
 
-1. `NetworkMessage` 的文本或 JSON 序列化与反序列化。
-2. 把加入、选角色、准备等网络消息交给 `RoomManager` 处理。
-3. 房主向客户端广播版本化 `RoomState`。
-4. 主菜单、模式选择和房间场景。
-5. 战斗操作转发、权威快照和 `stateVersion` 过滤。
-6. 双设备完整联机流程。
+1. 主菜单、模式选择和房间场景。
+2. 战斗操作转发、权威快照和 `stateVersion` 过滤。
+3. 双设备完整联机流程。
 
 ## 3. 当前结构和数据流
 
@@ -62,17 +67,23 @@
         消息边界处理          WinSock TCP 收发
 ```
 
-房间规则目前是独立的权威业务层：
+房间协议和权威业务层的数据流：
 
 ```text
-网络消息处理器（下一步实现）
+PacketReceived / 本机房主操作
              ↓
-       RoomManager
+      NetworkMessage
              ↓
-        RoomState
+   RoomProtocolHandler
+             ↓
+       RoomManager → RoomState
+             ↓
+       RoomStateCodec
+             ↓
+ ROOM_STATE 或 ERROR 响应
 ```
 
-这两部分暂时还没有连接。当前做法是先确保传输层和房间规则分别稳定，再在下一阶段加入协议适配层。
+`RoomSessionController` 已经在主线程消费 `NetworkManager` 事件、调用协议处理器、发送响应并产出供界面读取的会话事件。网络工作线程仍然只处理 socket 和原始数据，不直接修改房间或界面。
 
 ## 4. 文件总览
 
@@ -81,20 +92,28 @@
 | [`Classes/Network/NetworkTypes.h`](../Classes/Network/NetworkTypes.h) | 连接状态和网络事件类型 | 已提交 |
 | [`Classes/Network/NetworkEvent.h`](../Classes/Network/NetworkEvent.h) | 网络线程向主线程传递的事件数据 | 已提交 |
 | [`Classes/Network/NetworkEventQueue.h`](../Classes/Network/NetworkEventQueue.h) | 线程安全事件队列 | 已提交 |
-| [`Classes/Network/NetworkMessage.h`](../Classes/Network/NetworkMessage.h) | 消息类型和公共消息信封声明 | 已提交 |
-| [`Classes/Network/NetworkMessage.cpp`](../Classes/Network/NetworkMessage.cpp) | 消息字段访问和基础校验 | 已提交 |
+| [`Classes/Network/NetworkMessage.h`](../Classes/Network/NetworkMessage.h) | 消息类型、公共信封和 JSON 编解码接口 | 已修改 |
+| [`Classes/Network/NetworkMessage.cpp`](../Classes/Network/NetworkMessage.cpp) | 消息校验及严格 JSON 编解码 | 已修改 |
 | [`Classes/Network/PacketCodec.h`](../Classes/Network/PacketCodec.h) | 长度前缀编解码接口 | 已提交 |
 | [`Classes/Network/PacketCodec.cpp`](../Classes/Network/PacketCodec.cpp) | 半包、粘包和异常长度处理 | 已提交 |
 | [`Classes/Network/TcpSocket.h`](../Classes/Network/TcpSocket.h) | TCP socket RAII 接口 | 已提交 |
 | [`Classes/Network/TcpSocket.cpp`](../Classes/Network/TcpSocket.cpp) | WinSock 连接、监听、收发和关闭 | 已提交 |
 | [`Classes/Network/NetworkManager.h`](../Classes/Network/NetworkManager.h) | 网络服务统一入口 | 已提交 |
 | [`Classes/Network/NetworkManager.cpp`](../Classes/Network/NetworkManager.cpp) | 工作线程、状态机、收包和事件发布 | 已提交 |
-| [`Classes/Network/RoomState.h`](../Classes/Network/RoomState.h) | 房间状态和玩家槽位声明 | 当前未提交 |
-| [`Classes/Network/RoomState.cpp`](../Classes/Network/RoomState.cpp) | 房间状态只读访问和玩家查找 | 当前未提交 |
-| [`Classes/Network/RoomManager.h`](../Classes/Network/RoomManager.h) | 房间操作接口和稳定错误类型 | 当前未提交 |
-| [`Classes/Network/RoomManager.cpp`](../Classes/Network/RoomManager.cpp) | 权威房间规则实现 | 当前未提交 |
-| [`Tests/Network/NetworkProtocolTests.cpp`](../Tests/Network/NetworkProtocolTests.cpp) | 传输层和协议基础测试 | 已提交 |
-| [`Tests/Network/RoomManagerTests.cpp`](../Tests/Network/RoomManagerTests.cpp) | 房间规则测试 | 当前未提交 |
+| [`Classes/Network/RoomState.h`](../Classes/Network/RoomState.h) | 房间状态和玩家槽位声明 | 已提交 |
+| [`Classes/Network/RoomState.cpp`](../Classes/Network/RoomState.cpp) | 房间状态只读访问和玩家查找 | 已提交 |
+| [`Classes/Network/RoomManager.h`](../Classes/Network/RoomManager.h) | 房间操作接口和稳定协议错误码 | 已修改 |
+| [`Classes/Network/RoomManager.cpp`](../Classes/Network/RoomManager.cpp) | 权威房间规则和错误码字符串映射 | 已修改 |
+| [`Classes/Network/RoomStateCodec.h`](../Classes/Network/RoomStateCodec.h) | 可传输房间快照 DTO 和编解码接口 | 新增 |
+| [`Classes/Network/RoomStateCodec.cpp`](../Classes/Network/RoomStateCodec.cpp) | 房间状态 JSON 序列化与严格解析 | 新增 |
+| [`Classes/Network/RoomProtocolHandler.h`](../Classes/Network/RoomProtocolHandler.h) | 房间消息来源、处理结果和处理器接口 | 新增 |
+| [`Classes/Network/RoomProtocolHandler.cpp`](../Classes/Network/RoomProtocolHandler.cpp) | 身份校验、房间命令分派和响应生成 | 新增 |
+| [`Classes/Network/RoomSessionController.h`](../Classes/Network/RoomSessionController.h) | 主线程房间会话接口和界面事件 | 新增 |
+| [`Classes/Network/RoomSessionController.cpp`](../Classes/Network/RoomSessionController.cpp) | 网络轮询、命令发送、响应处理和版本过滤 | 新增 |
+| [`Tests/Network/NetworkProtocolTests.cpp`](../Tests/Network/NetworkProtocolTests.cpp) | 传输、消息校验和 JSON 协议测试 | 已修改 |
+| [`Tests/Network/RoomManagerTests.cpp`](../Tests/Network/RoomManagerTests.cpp) | 房间规则测试 | 已提交 |
+| [`Tests/Network/RoomProtocolHandlerTests.cpp`](../Tests/Network/RoomProtocolHandlerTests.cpp) | 房间消息、身份和快照测试 | 新增 |
+| [`Tests/Network/RoomSessionControllerTests.cpp`](../Tests/Network/RoomSessionControllerTests.cpp) | TCP 双端房间会话集成测试 | 新增 |
 | [`CMakeLists.txt`](../CMakeLists.txt) | 正式工程源码发现和测试目标注册 | 已修改 |
 
 ## 5. 公共网络类型
@@ -157,7 +176,7 @@
 
 `NetworkMessageType` 当前定义了以下业务消息：
 
-- 连接与房间：`Connect`、`CreateRoom`、`JoinRoom`、`Ready`、`CancelReady`、`StartGame`、`RoomState`。
+- 连接与房间：`Connect`、`CreateRoom`、`JoinRoom`、`SelectCharacter`、`Ready`、`CancelReady`、`StartGame`、`RoomState`。
 - 战斗同步：`PlayerAction`、`StateSnapshot`、`ActionRejected`。
 - 生命周期与错误：`Disconnect`、`Error`。
 - 无法识别的类型：`Unknown`。
@@ -170,25 +189,28 @@
 - `stateVersion`：房主权威状态版本。
 - `payload`：具体消息内容，目前使用普通字符串保存。
 
-统一信封的目的，是避免每一种消息拥有完全不同的顶层格式，也为后续 JSON 序列化保留固定字段。
+统一信封的目的，是避免每一种消息拥有完全不同的顶层格式。线路 JSON 固定包含 `type`、`requestId`、`playerId`、`stateVersion` 和 `payload` 五个字段。
 
 ### 6.2 `NetworkMessage.cpp`
 
 路径：[`Classes/Network/NetworkMessage.cpp`](../Classes/Network/NetworkMessage.cpp)
 
-该文件实现构造函数、getter 和 `isValid()`。
+该文件实现构造函数、getter、`isValid()`、`serialize()` 和 `deserialize()`。JSON 实现复用 Cocos2d-x 自带的 RapidJSON，不增加新的第三方依赖。
 
 当前校验规则包括：
 
 - 所有已知消息必须包含非空 `playerId`。
-- `RoomState` 必须包含负载。
+- `SelectCharacter` 必须包含角色 ID 负载。
+- `RoomState` 必须包含非零版本号和负载。
 - `PlayerAction` 必须包含非零 `requestId` 和非空负载。
 - `StateSnapshot` 必须包含非零 `stateVersion` 和非空负载。
 - `ActionRejected` 必须包含非零 `requestId` 和非空负载。
 - `Error` 必须包含错误说明负载。
 - `Unknown` 永远无效。
 
-当前限制：该类还没有把字段真正转换成可发送的 JSON 或文本，也没有从网络字节恢复消息对象。现在的 `NetworkManager` 只发送和接收原始字符串，序列化是下一阶段的重点。
+`serialize()` 只接受通过业务校验的消息，并按固定顺序写出五字段 JSON。`deserialize()` 要求根节点为对象、字段数量和名称完全匹配、整数使用无符号 64 位类型、字符串字段类型正确且消息类型已知，随后再次执行 `isValid()`。错误时返回 `std::nullopt` 和可显示的错误说明。
+
+当前限制：`payload` 仍是由具体消息类型解释的字符串。房间命令处理器和 `RoomState` 快照格式将在下一阶段定义。
 
 ## 7. TCP 消息边界
 
@@ -455,15 +477,58 @@ TCP 提供连续字节流，不保证一次 `send()` 对应一次 `recv()`。`Pa
 
 后续网络同步可以让客户端只接受更高版本的房间状态，避免旧消息覆盖新状态。
 
-## 12. 自动化测试
+## 12. 房间协议接入
 
-### 12.1 `NetworkProtocolTests.cpp`
+### 12.1 `RoomProtocolHandler`
+
+路径：[`Classes/Network/RoomProtocolHandler.h`](../Classes/Network/RoomProtocolHandler.h)、[`Classes/Network/RoomProtocolHandler.cpp`](../Classes/Network/RoomProtocolHandler.cpp)
+
+处理器只应在房主游戏主线程调用。它接收已经反序列化的 `NetworkMessage`，并根据 `RoomMessageSource` 区分本机房主操作和远程客户端请求。
+
+身份规则：
+
+- 本机操作的 `playerId` 必须等于房主 ID。
+- 远程连接在成功 `JoinRoom` 后绑定唯一 `playerId`。
+- 未加入的远程连接不能发送其他房间命令。
+- 远程客户端不能使用房主 ID，也不能在连接期间更换身份。
+- 客户端退出后解除身份绑定，允许替补玩家加入。
+
+支持的房间命令为 `JoinRoom`、`SelectCharacter`、`Ready`、`CancelReady`、`StartGame` 和 `Disconnect`。处理器不重复实现规则，而是调用 `RoomManager`。成功时返回带当前版本号的 `RoomState` 消息；失败时返回 `Error`，其负载固定包含 `code` 和 `message`。
+
+### 12.2 `RoomStateCodec`
+
+路径：[`Classes/Network/RoomStateCodec.h`](../Classes/Network/RoomStateCodec.h)、[`Classes/Network/RoomStateCodec.cpp`](../Classes/Network/RoomStateCodec.cpp)
+
+房间快照的 `stateVersion` 保存在外层消息信封，负载 JSON 包含房间阶段和最多两个玩家。每名玩家包含 `playerId`、`characterId`、`host` 和 `ready`。
+
+客户端解析时会拒绝零版本号、未知阶段、字段缺失或类型错误、超员、重复玩家 ID、准备但未选角色、活动房间没有唯一房主，以及关闭房间仍包含玩家等异常快照。解析结果使用只读用途的 `RoomSnapshot` DTO，不允许客户端直接修改房主的 `RoomState`。
+
+### 12.3 `RoomSessionController`
+
+路径：[`Classes/Network/RoomSessionController.h`](../Classes/Network/RoomSessionController.h)、[`Classes/Network/RoomSessionController.cpp`](../Classes/Network/RoomSessionController.cpp)
+
+会话控制器提供房主和客户端两种构造方式。界面或场景在游戏主线程每帧调用 `update()`，控制器会取出当前全部网络事件：
+
+- 房主收到数据后严格反序列化消息，交给 `RoomProtocolHandler`，再把状态或错误响应发回客户端。
+- 房主本机操作也通过 `submitCommand()` 进入同一个规则入口，状态变化时广播给客户端。
+- 客户端通过 `submitCommand()` 自动带上稳定本地玩家 ID。
+- 客户端仅接受 `stateVersion` 大于本地版本的房间快照，旧快照产生 `StaleStateIgnored` 事件而不覆盖状态。
+- 连接、监听、状态更新、命令拒绝、断开和错误转换成 `RoomSessionEvent`，供后续 `RoomScene` 展示。
+- 远程连接异常断开时，房主自动让对应玩家退出并释放身份和槽位。
+
+控制器本身不依赖 Cocos2d-x 场景类型，因此可以独立测试，也不会从网络线程触碰 UI。
+
+## 13. 自动化测试
+
+### 13.1 `NetworkProtocolTests.cpp`
 
 路径：[`Tests/Network/NetworkProtocolTests.cpp`](../Tests/Network/NetworkProtocolTests.cpp)
 
 该测试程序不依赖 Cocos2d-x，覆盖以下内容：
 
 - `testNetworkMessageValidation()`：消息公共字段和类型特定字段校验。
+- `testNetworkMessageSerialization()`：固定五字段 JSON、特殊字符和消息往返。
+- `testInvalidSerializedMessages()`：非法 JSON、缺字段、错误字段类型、未知类型和业务无效消息。
 - `testPacketEncoding()`：4 字节大端序长度头。
 - `testSplitPacket()`：一个帧被拆成多次接收。
 - `testCombinedPackets()`：多个帧在一次接收中到达。
@@ -474,7 +539,7 @@ TCP 提供连续字节流，不保证一次 `send()` 对应一次 `recv()`。`Pa
 
 测试使用简单的 `expect()` 和失败计数，不依赖额外单元测试框架，降低课程工程的外部依赖。
 
-### 12.2 `RoomManagerTests.cpp`
+### 13.2 `RoomManagerTests.cpp`
 
 路径：[`Tests/Network/RoomManagerTests.cpp`](../Tests/Network/RoomManagerTests.cpp)
 
@@ -485,19 +550,29 @@ TCP 提供连续字节流，不保证一次 `send()` 对应一次 `recv()`。`Pa
 - `testStartRules()`：普通玩家不能开始、房主可以开始、开始后拒绝新玩家。
 - `testLeaveRules()`：普通玩家退出释放槽位、替补加入、房主退出关闭房间。
 
-### 12.3 CMake 测试入口
+### 13.3 `RoomProtocolHandlerTests.cpp`
+
+该测试覆盖远程加入和快照往返、连接身份绑定、防止房主冒充、房间规则错误传播、双方选角色与准备、只有房主开始、退出释放身份和槽位，以及非法快照拒绝。
+
+### 13.4 `RoomSessionControllerTests.cpp`
+
+该测试使用两个真实 `NetworkManager` 在 `127.0.0.1` 上建立 TCP 连接，完成客户端加入、双方选角色与准备、普通玩家开始被拒绝、房主开始、旧版本快照过滤，以及客户端异常断开后释放房间槽位。
+
+### 13.5 CMake 测试入口
 
 路径：[`CMakeLists.txt`](../CMakeLists.txt)
 
-`BUILD_TESTING` 开启时生成两个轻量目标：
+`BUILD_TESTING` 开启时生成四个轻量目标：
 
 - `NetworkProtocolTests`
 - `RoomManagerTests`
+- `RoomProtocolHandlerTests`
+- `RoomSessionControllerTests`
 
 编译和运行命令：
 
 ```powershell
-cmake --build build-win32 --target NetworkProtocolTests RoomManagerTests --config Debug
+cmake --build build-win32 --target NetworkProtocolTests RoomManagerTests RoomProtocolHandlerTests RoomSessionControllerTests --config Debug
 ctest --test-dir build-win32 -C Debug --output-on-failure
 ```
 
@@ -506,66 +581,55 @@ ctest --test-dir build-win32 -C Debug --output-on-failure
 ```text
 NetworkProtocolTests  Passed
 RoomManagerTests      Passed
+RoomProtocolHandlerTests Passed
+RoomSessionControllerTests Passed
 100% tests passed, 0 tests failed
 ```
 
 TCP 回环测试需要访问 `127.0.0.1`。如果运行环境禁止本机 socket，可能出现 WinSock `10013`；在正常本机权限下测试已经通过。
 
-## 13. 构建状态与已知环境问题
+## 14. 构建状态与已知环境问题
 
-新增网络和房间轻量目标可以成功编译，全部测试可以运行并通过。
-
-完整 `TowerExpedition` 目标目前在编译 Cocos2d-x 原始文件时出现：
+网络和房间轻量目标可以成功编译，全部测试可以运行并通过。正式 `TowerExpedition` 目标已显式启用 C++17，并于 2026-12-06 成功编译和链接：
 
 ```text
-error C1902: 程序数据库管理器不匹配
+build-win32/bin/TowerExpedition/Debug/TowerExpedition.exe
 ```
 
-该错误发生在 `AppDelegate.cpp` 和大量未修改的 Cocos2d-x 文件中。清理 Debug 生成物后仍然复现，说明当前 Visual Studio 的编译器与 PDB 调试符号工具组件不匹配。它不是本次房间源码的语法或逻辑测试失败，但会阻止完整游戏可执行文件生成。
+Debug 链接仍会报告 Cocos2d-x 随附 Chipmunk、Bullet 等第三方静态库缺少 PDB 的 `LNK4099` 警告，以及第三方运行库组合产生的 `LNK4098` 警告。当前这些警告不会阻止可执行文件生成，也不是网络模块源码错误；后续发布构建时再统一检查第三方运行库配置。
 
-建议修复步骤：
+## 15. 关键设计理由
 
-1. 关闭 Visual Studio 和残留的构建进程。
-2. 结束可能残留的 `mspdbsrv.exe`。
-3. 使用 Visual Studio Installer 更新或修复 Visual Studio 2022。
-4. 确认安装“使用 C++ 的桌面开发”和一致版本的 MSVC v143 工具集。
-5. 修复工具链后重新生成 CMake 构建目录并编译完整目标。
-
-## 14. 关键设计理由
-
-### 14.1 为什么使用长度前缀
+### 15.1 为什么使用长度前缀
 
 TCP 只保证字节顺序，不保存业务消息边界。4 字节长度前缀可以让接收方在半包和粘包情况下准确恢复每条消息。
 
-### 14.2 为什么使用事件队列
+### 15.2 为什么使用事件队列
 
 Cocos2d-x 的场景和节点应在游戏主线程操作。网络线程只发布普通数据事件，可以避免随机崩溃和对象生命周期竞争。
 
-### 14.3 为什么房间状态只能由 `RoomManager` 修改
+### 15.3 为什么房间状态只能由 `RoomManager` 修改
 
 联机采用房主权威模式。如果 UI 或客户端能直接修改 `RoomState`，就可能绕过房间容量、角色占用和准备条件。集中修改入口使规则可测试、可同步、可审查。
 
-### 14.4 为什么状态变化需要版本号
+### 15.4 为什么状态变化需要版本号
 
 网络消息可能延迟到达。客户端后续只应用更高版本的状态，就能防止旧房间状态覆盖新状态。
 
-### 14.5 为什么失败操作不增加版本号
+### 15.5 为什么失败操作不增加版本号
 
 版本号表示权威状态实际发生变化。非法操作和重复的无变化操作不应制造虚假的新版本，否则会产生不必要的广播和界面刷新。
 
-## 15. 下一开发步骤
+## 16. 下一开发步骤
 
-下一步应完成“房间协议接入”，建议按以下顺序实施：
+下一步应开始入口和房间界面，建议按以下顺序实施：
 
-1. 为 `NetworkMessageType` 增加角色选择消息，或明确使用统一房间命令负载。
-2. 实现 `NetworkMessage` 的稳定序列化和严格反序列化。
-3. 增加协议缺字段、错误字段类型和未知类型测试。
-4. 实现房主端消息处理器，把加入、选角色、准备和开始请求交给 `RoomManager`。
-5. 定义 `RoomState` 的网络快照格式并广播版本号。
-6. 客户端只接受比本地更新的房间状态。
-7. 完成本机双进程房间流程测试后，再开始 `RoomScene`。
+1. 将默认 `HelloWorldScene` 替换为主菜单和模式选择入口。
+2. 实现 `RoomScene` 的创建、IP 输入、加入、角色选择、准备和错误提示。
+3. 在 `RoomScene::update()` 中驱动 `RoomSessionController` 并根据事件刷新按钮和玩家状态。
+4. 完成两个本机窗口的可视化房间流程后，再接入战斗控制器。
 
-## 16. 后续维护规则
+## 17. 后续维护规则
 
 以后每完成一个开发步骤，应同步更新本文档：
 

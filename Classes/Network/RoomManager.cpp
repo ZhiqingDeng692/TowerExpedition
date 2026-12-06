@@ -4,6 +4,30 @@
 #include <utility>
 
 
+const char* roomErrorCode(RoomError error)
+{
+    switch (error)
+    {
+    case RoomError::None: return "NONE";
+    case RoomError::InvalidPlayerId: return "INVALID_PLAYER_ID";
+    case RoomError::InvalidCharacterId: return "INVALID_CHARACTER_ID";
+    case RoomError::RoomFull: return "ROOM_FULL";
+    case RoomError::AlreadyJoined: return "ALREADY_JOINED";
+    case RoomError::PlayerNotFound: return "PLAYER_NOT_FOUND";
+    case RoomError::CharacterUnavailable: return "CHARACTER_UNAVAILABLE";
+    case RoomError::CharacterRequired: return "CHARACTER_REQUIRED";
+    case RoomError::NotReady: return "NOT_READY";
+    case RoomError::NotHost: return "NOT_HOST";
+    case RoomError::RoomNotReady: return "ROOM_NOT_READY";
+    case RoomError::RoomNotWaiting: return "ROOM_NOT_WAITING";
+    case RoomError::RoomClosed: return "ROOM_CLOSED";
+    case RoomError::InvalidMessage: return "INVALID_MESSAGE";
+    case RoomError::UnauthorizedPlayer: return "UNAUTHORIZED_PLAYER";
+    case RoomError::UnsupportedMessageType: return "UNSUPPORTED_MESSAGE_TYPE";
+    default: return "UNKNOWN_ROOM_ERROR";
+    }
+}
+
 RoomResult::RoomResult(bool success, RoomError error, std::string message)
     : success(success), error(error), message(std::move(message))
 {

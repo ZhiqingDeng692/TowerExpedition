@@ -221,6 +221,8 @@ target_include_directories(${APP_NAME}
     PRIVATE ${COCOS2DX_ROOT_PATH}/cocos/audio/include/
 )
 
+target_compile_features(${APP_NAME} PRIVATE cxx_std_17)
+
 # ==================================================
 # 游戏资源和平台配置
 # ==================================================
@@ -242,7 +244,10 @@ if(BUILD_TESTING)
         Classes/Network/TcpSocket.cpp
     )
 
-    target_include_directories(NetworkProtocolTests PRIVATE Classes)
+    target_include_directories(NetworkProtocolTests
+        PRIVATE Classes
+        PRIVATE ${COCOS2DX_ROOT_PATH}/external
+    )
     target_compile_features(NetworkProtocolTests PRIVATE cxx_std_17)
 
     if(WIN32)
@@ -261,6 +266,48 @@ if(BUILD_TESTING)
     target_compile_features(RoomManagerTests PRIVATE cxx_std_17)
 
     add_test(NAME RoomManagerTests COMMAND RoomManagerTests)
+
+    add_executable(RoomProtocolHandlerTests
+        Tests/Network/RoomProtocolHandlerTests.cpp
+        Classes/Network/NetworkMessage.cpp
+        Classes/Network/RoomManager.cpp
+        Classes/Network/RoomProtocolHandler.cpp
+        Classes/Network/RoomState.cpp
+        Classes/Network/RoomStateCodec.cpp
+    )
+
+    target_include_directories(RoomProtocolHandlerTests
+        PRIVATE Classes
+        PRIVATE ${COCOS2DX_ROOT_PATH}/external
+    )
+    target_compile_features(RoomProtocolHandlerTests PRIVATE cxx_std_17)
+
+    add_test(NAME RoomProtocolHandlerTests COMMAND RoomProtocolHandlerTests)
+
+    add_executable(RoomSessionControllerTests
+        Tests/Network/RoomSessionControllerTests.cpp
+        Classes/Network/NetworkManager.cpp
+        Classes/Network/NetworkMessage.cpp
+        Classes/Network/PacketCodec.cpp
+        Classes/Network/RoomManager.cpp
+        Classes/Network/RoomProtocolHandler.cpp
+        Classes/Network/RoomSessionController.cpp
+        Classes/Network/RoomState.cpp
+        Classes/Network/RoomStateCodec.cpp
+        Classes/Network/TcpSocket.cpp
+    )
+
+    target_include_directories(RoomSessionControllerTests
+        PRIVATE Classes
+        PRIVATE ${COCOS2DX_ROOT_PATH}/external
+    )
+    target_compile_features(RoomSessionControllerTests PRIVATE cxx_std_17)
+
+    if(WIN32)
+        target_link_libraries(RoomSessionControllerTests PRIVATE ws2_32)
+    endif()
+
+    add_test(NAME RoomSessionControllerTests COMMAND RoomSessionControllerTests)
 endif()
 
 if(APPLE)
