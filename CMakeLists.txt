@@ -308,6 +308,23 @@ if(BUILD_TESTING)
     endif()
 
     add_test(NAME RoomSessionControllerTests COMMAND RoomSessionControllerTests)
+
+    add_executable(BattleProtocolTests
+        Tests/Network/BattleProtocolTests.cpp
+        Classes/Network/BattleActionCodec.cpp
+        Classes/Network/BattleProtocolHandler.cpp
+        Classes/Network/BattleSnapshotStore.cpp
+        Classes/Network/BattleStateCodec.cpp
+        Classes/Network/NetworkMessage.cpp
+    )
+
+    target_include_directories(BattleProtocolTests
+        PRIVATE Classes
+        PRIVATE ${COCOS2DX_ROOT_PATH}/external
+    )
+    target_compile_features(BattleProtocolTests PRIVATE cxx_std_17)
+
+    add_test(NAME BattleProtocolTests COMMAND BattleProtocolTests)
 endif()
 
 if(APPLE)

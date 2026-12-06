@@ -1,0 +1,173 @@
+#include "Network/BattleActionCodec.h"
+#include "Network/BattleProtocolHandler.h"
+#include "Network/BattleSnapshotStore.h"
+#include "Network/BattleStateCodec.h"
+
+#include <iostream>
+#include <string>
+
+
+namespace
+{
+int failures = 0;
+
+void expect(bool condition, const std::string& description)
+{
+    if (!condition)
+    {
+        ++failures;
+        std::cerr << "FAILED: " << description << '\n';
+    }
+}
+
+PlayerState player(const std::string& id, CardInstanceId cardId)
+{
+    return PlayerState(id, "ironclad", 70, 80, 3, 0, 2, 3,
+        {"strike"}, {"burning_blood"},
+        {CardInstanceState(cardId, "strike")}, {}, {}, {});
+}
+
+BattleState state()
+{
+    return BattleState(2, "host", BattlePhase::PlayerTurn,
+        {player("host", 101), player("guest", 202)},
+        {EnemyState("slime-1", "slime", 18, 24, 0, 1,
+            EnemyIntent(EnemyActionType::Attack, 6, {TargetRef(TargetType::Player, "host")}))},
+        BattleResultType::None);
+}
+
+class FakeBattleController : public IBattleController
+{
+public:
+    ActionResult startBattle(const BattleConfig&, const std::vector<PlayerState>&) override
+    {
+        return ActionResult::Success();
+    }
+
+    ActionResult playCard(const PlayerId& playerId, CardInstanceId cardId, const TargetRef& target) override
+    {
+        lastPlayer = playerId;
+        lastCard = cardId;
+        lastTarget = target;
+        return nextResult;
+    }
+
+    ActionResult endTurn(const PlayerId& playerId) override
+    {
+        lastPlayer = playerId;
+        ++endTurnCalls;
+        return nextResult;
+    }
+
+    const BattleState& getState() const override { return battleState; }
+    bool isFinished() const override { return false; }
+
+    BattleState battleState{state()};
+    ActionResult nextResult{ActionResult::Success("accepted")};
+    std::string lastPlayer;
+    CardInstanceId lastCard{0};
+    TargetRef lastTarget;
+    int endTurnCalls{0};
+};
+
+void testActionCodec()
+{
+    BattleAction original;
+    original.type = BattleActionType::PlayCard;
+    original.cardInstanceId = 101;
+    original.target = TargetRef(TargetType::Enemy, "slime-1");
+    std::string error;
+    const auto decoded = BattleActionCodec::deserialize(BattleActionCodec::serialize(original), error);
+    expect(decoded.has_value(), "play-card action should round-trip: " + error);
+    if (decoded)
+    {
+        expect(decoded->cardInstanceId == 101, "card instance ID should round-trip");
+        expect(decoded->target.getType() == TargetType::Enemy, "target type should round-trip");
+        expect(decoded->target.getId() == "slime-1", "target ID should round-trip");
+    }
+    expect(!BattleActionCodec::deserialize(
+        R"({"action":"PLAY_CARD","cardInstanceId":1,"targetType":"ENEMY","targetId":""})", error),
+        "empty enemy target ID should be rejected");
+}
+
+void testStateCodec()
+{
+    std::string error;
+    const auto decoded = BattleStateCodec::deserialize(BattleStateCodec::serialize(state()), error);
+    expect(decoded.has_value(), "battle state should round-trip: " + error);
+    if (decoded)
+    {
+        expect(decoded->getRound() == 2, "round should round-trip");
+        expect(decoded->getPlayers().size() == 2, "players should round-trip");
+        expect(decoded->getEnemies().size() == 1, "enemies should round-trip");
+        expect(decoded->getEnemies()[0].getIntent().getValue() == 6, "enemy intent should round-trip");
+    }
+    expect(!BattleStateCodec::deserialize("{}", error), "incomplete state should be rejected");
+}
+
+void testAuthorityAndRejection()
+{
+    FakeBattleController controller;
+    BattleProtocolHandler handler(controller, "host", "guest", 5);
+    BattleAction play;
+    play.type = BattleActionType::PlayCard;
+    play.cardInstanceId = 202;
+    play.target = TargetRef(TargetType::Enemy, "slime-1");
+    const auto accepted = handler.handle(NetworkMessage(NetworkMessageType::PlayerAction,
+        "guest", BattleActionCodec::serialize(play), 10));
+    expect(accepted.accepted, "valid player action should be accepted");
+    expect(controller.lastPlayer == "guest" && controller.lastCard == 202,
+        "authoritative controller should receive the action");
+    expect(accepted.response.getType() == NetworkMessageType::StateSnapshot,
+        "successful action should return a snapshot");
+    expect(accepted.response.getStateVersion() == 6, "successful action should increment version");
+
+    controller.nextResult = ActionResult::Failure(ActionError::NotYourTurn, "wait for your turn");
+    const auto rejected = handler.handle(NetworkMessage(NetworkMessageType::PlayerAction,
+        "guest", BattleActionCodec::serialize(BattleAction{}), 11));
+    expect(!rejected.accepted, "controller rejection should propagate");
+    expect(rejected.response.getType() == NetworkMessageType::ActionRejected,
+        "failed action should return ACTION_REJECTED");
+    expect(rejected.response.getPayload().find("NOT_YOUR_TURN") != std::string::npos,
+        "rejection should contain a stable error code");
+    expect(handler.getStateVersion() == 6, "rejected action should not increment version");
+
+    const auto stranger = handler.handle(NetworkMessage(NetworkMessageType::PlayerAction,
+        "stranger", BattleActionCodec::serialize(BattleAction{}), 12));
+    expect(!stranger.accepted && stranger.response.getPayload().find("UNAUTHORIZED_PLAYER") != std::string::npos,
+        "unknown player should be rejected before controller execution");
+}
+
+void testSnapshotVersionFilter()
+{
+    FakeBattleController controller;
+    BattleProtocolHandler handler(controller, "host", "guest", 3);
+    BattleSnapshotStore store;
+    std::string error;
+    expect(store.apply(handler.makeSnapshot(), error) == SnapshotApplyResult::Applied,
+        "first snapshot should be applied: " + error);
+    expect(store.getLatestVersion() == 3, "snapshot version should be stored");
+    expect(store.apply(handler.makeSnapshot(), error) == SnapshotApplyResult::Stale,
+        "same-version snapshot should be ignored");
+    const NetworkMessage malformed(NetworkMessageType::StateSnapshot, "host", "{}", 0, 4);
+    expect(store.apply(malformed, error) == SnapshotApplyResult::Invalid,
+        "newer malformed snapshot should be rejected");
+    expect(store.getLatestVersion() == 3, "malformed snapshot must not advance version");
+}
+}
+
+int main()
+{
+    testActionCodec();
+    testStateCodec();
+    testAuthorityAndRejection();
+    testSnapshotVersionFilter();
+
+    if (failures == 0)
+    {
+        std::cout << "All battle protocol tests passed.\n";
+        return 0;
+    }
+    std::cerr << failures << " battle protocol test(s) failed.\n";
+    return 1;
+}

@@ -26,7 +26,7 @@
 
 提交 `8f4c0ec feat(room): add authoritative room state and rules` 完成了双人房间权威状态、角色选择、准备、开始、退出、版本号及对应规则测试。
 
-### 2.2 当前工作区：JSON 消息与房间协议接入
+### 2.2 当前工作区：入口、房间与战斗同步接入
 
 当前尚未提交的代码完成了以下内容：
 
@@ -43,13 +43,20 @@
 11. 使用 `RoomSessionController` 在主线程连接网络事件、消息协议和房间处理器。
 12. 客户端只应用更高版本快照，显式忽略延迟到达的旧状态。
 13. 本机双端完成加入、选角色、准备、开始、拒绝和异常断开流程。
+14. 新增主菜单、模式选择和房间场景，并把默认启动入口切换到主菜单。
+15. 房间界面支持创建/加入、IPv4 与端口输入、角色选择、准备、开始、退出和错误提示。
+16. 新增 `PLAY_CARD` 和 `END_TURN` 战斗操作 JSON，并严格校验目标字段。
+17. 房主通过 `IBattleController` 执行操作，成功广播版本化完整战斗快照，失败返回稳定拒绝码。
+18. 完整序列化与解析玩家、牌堆、敌人和意图等 `BattleState` 字段。
+19. 客户端战斗快照缓存只接收更高版本，拒绝损坏快照且不推进版本。
+20. 新增 `BattleSessionController`，把真实 TCP 事件连接到权威处理器和客户端快照缓存。
 
 ### 2.3 尚未完成
 
 以下内容是下一阶段任务，不属于当前已完成功能：
 
-1. 主菜单、模式选择和房间场景。
-2. 战斗操作转发、权威快照和 `stateVersion` 过滤。
+1. 把 `BattleSessionController` 接入成员一的具体战斗场景和控制器实例。
+2. 通用战斗结算和返回房间流程。
 3. 双设备完整联机流程。
 
 ## 3. 当前结构和数据流
@@ -85,6 +92,8 @@ PacketReceived / 本机房主操作
 
 `RoomSessionController` 已经在主线程消费 `NetworkManager` 事件、调用协议处理器、发送响应并产出供界面读取的会话事件。网络工作线程仍然只处理 socket 和原始数据，不直接修改房间或界面。
 
+战斗阶段沿用同一条连接。客户端发送 `PlayerAction`，房主的 `BattleProtocolHandler` 调用 `IBattleController`；成功后生成 `StateSnapshot`，双方由 `BattleSnapshotStore` 应用新版本。`BattleSessionController` 负责 TCP 收发和主线程事件，旧版本快照会被明确忽略。
+
 ## 4. 文件总览
 
 | 文件 | 当前职责 | 状态 |
@@ -110,10 +119,20 @@ PacketReceived / 本机房主操作
 | [`Classes/Network/RoomProtocolHandler.cpp`](../Classes/Network/RoomProtocolHandler.cpp) | 身份校验、房间命令分派和响应生成 | 新增 |
 | [`Classes/Network/RoomSessionController.h`](../Classes/Network/RoomSessionController.h) | 主线程房间会话接口和界面事件 | 新增 |
 | [`Classes/Network/RoomSessionController.cpp`](../Classes/Network/RoomSessionController.cpp) | 网络轮询、命令发送、响应处理和版本过滤 | 新增 |
+| [`Classes/Network/BattleActionCodec.h`](../Classes/Network/BattleActionCodec.h) / [`.cpp`](../Classes/Network/BattleActionCodec.cpp) | 出牌、结束回合操作的严格 JSON 编解码 | 新增 |
+| [`Classes/Network/BattleStateCodec.h`](../Classes/Network/BattleStateCodec.h) / [`.cpp`](../Classes/Network/BattleStateCodec.cpp) | 完整战斗状态快照编解码与校验 | 新增 |
+| [`Classes/Network/BattleProtocolHandler.h`](../Classes/Network/BattleProtocolHandler.h) / [`.cpp`](../Classes/Network/BattleProtocolHandler.cpp) | 房主身份校验、权威操作执行和快照/拒绝响应 | 新增 |
+| [`Classes/Network/BattleSnapshotStore.h`](../Classes/Network/BattleSnapshotStore.h) / [`.cpp`](../Classes/Network/BattleSnapshotStore.cpp) | 客户端战斗快照缓存和版本过滤 | 新增 |
+| [`Classes/Network/BattleSessionController.h`](../Classes/Network/BattleSessionController.h) / [`.cpp`](../Classes/Network/BattleSessionController.cpp) | 战斗阶段 TCP 会话、操作发送和事件发布 | 新增 |
+| [`Classes/Scenes/MainMenuScene.h`](../Classes/Scenes/MainMenuScene.h) / [`.cpp`](../Classes/Scenes/MainMenuScene.cpp) | 游戏主菜单和退出入口 | 新增 |
+| [`Classes/Scenes/ModeSelectScene.h`](../Classes/Scenes/ModeSelectScene.h) / [`.cpp`](../Classes/Scenes/ModeSelectScene.cpp) | 单机/联机模式选择 | 新增 |
+| [`Classes/Scenes/RoomScene.h`](../Classes/Scenes/RoomScene.h) / [`.cpp`](../Classes/Scenes/RoomScene.cpp) | 房间设置、联机状态和准备流程界面 | 新增 |
+| [`Classes/AppDelegate.cpp`](../Classes/AppDelegate.cpp) | 启动场景切换为主菜单 | 已修改 |
 | [`Tests/Network/NetworkProtocolTests.cpp`](../Tests/Network/NetworkProtocolTests.cpp) | 传输、消息校验和 JSON 协议测试 | 已修改 |
 | [`Tests/Network/RoomManagerTests.cpp`](../Tests/Network/RoomManagerTests.cpp) | 房间规则测试 | 已提交 |
 | [`Tests/Network/RoomProtocolHandlerTests.cpp`](../Tests/Network/RoomProtocolHandlerTests.cpp) | 房间消息、身份和快照测试 | 新增 |
 | [`Tests/Network/RoomSessionControllerTests.cpp`](../Tests/Network/RoomSessionControllerTests.cpp) | TCP 双端房间会话集成测试 | 新增 |
+| [`Tests/Network/BattleProtocolTests.cpp`](../Tests/Network/BattleProtocolTests.cpp) | 战斗操作、快照、权威拒绝和版本过滤测试 | 新增 |
 | [`CMakeLists.txt`](../CMakeLists.txt) | 正式工程源码发现和测试目标注册 | 已修改 |
 
 ## 5. 公共网络类型
@@ -562,17 +581,18 @@ TCP 提供连续字节流，不保证一次 `send()` 对应一次 `recv()`。`Pa
 
 路径：[`CMakeLists.txt`](../CMakeLists.txt)
 
-`BUILD_TESTING` 开启时生成四个轻量目标：
+`BUILD_TESTING` 开启时生成五个轻量目标：
 
 - `NetworkProtocolTests`
 - `RoomManagerTests`
 - `RoomProtocolHandlerTests`
 - `RoomSessionControllerTests`
+- `BattleProtocolTests`
 
 编译和运行命令：
 
 ```powershell
-cmake --build build-win32 --target NetworkProtocolTests RoomManagerTests RoomProtocolHandlerTests RoomSessionControllerTests --config Debug
+cmake --build build-win32 --target NetworkProtocolTests RoomManagerTests RoomProtocolHandlerTests RoomSessionControllerTests BattleProtocolTests --config Debug
 ctest --test-dir build-win32 -C Debug --output-on-failure
 ```
 
@@ -583,12 +603,38 @@ NetworkProtocolTests  Passed
 RoomManagerTests      Passed
 RoomProtocolHandlerTests Passed
 RoomSessionControllerTests Passed
+BattleProtocolTests    Passed
 100% tests passed, 0 tests failed
 ```
 
 TCP 回环测试需要访问 `127.0.0.1`。如果运行环境禁止本机 socket，可能出现 WinSock `10013`；在正常本机权限下测试已经通过。
 
-## 14. 构建状态与已知环境问题
+## 14. 入口与房间界面
+
+### 14.1 `MainMenuScene`
+
+应用启动后进入主菜单，提供开始和退出入口。开始按钮通过淡入过渡进入模式选择，不再显示 Cocos2d-x 默认 `HelloWorldScene`。
+
+### 14.2 `ModeSelectScene`
+
+模式选择提供单机和联机入口。联机入口进入 `RoomScene`；单机入口当前明确提示等待冒险模块接入，避免跳转到不存在的流程。
+
+### 14.3 `RoomScene`
+
+房间设置页允许输入稳定玩家 ID、房主 IPv4 和端口。创建房间会建立房主权威的 `RoomManager`、协议处理器和会话控制器；加入房间会建立客户端会话，并在连接成功后自动发送 `JoinRoom`。
+
+进入房间后可以：
+
+- 查看房主、客人、角色、准备状态和房间版本。
+- 选择 `ironclad` 或 `silent`，角色冲突由房主规则拒绝。
+- 准备或取消准备。
+- 由房主在双方满足条件后开始游戏。
+- 显示网络连接、命令拒绝、断开和错误信息。
+- 离开时停止网络线程并返回模式选择。
+
+场景每帧调用 `RoomSessionController::update()`，所有 UI 刷新都发生在 Cocos2d-x 主线程。当前开始成功后显示等待战斗场景接入的提示，不会提前销毁联机连接或伪造战斗流程。
+
+## 15. 构建状态与已知环境问题
 
 网络和房间轻量目标可以成功编译，全部测试可以运行并通过。正式 `TowerExpedition` 目标已显式启用 C++17，并于 2026-12-06 成功编译和链接：
 
@@ -598,38 +644,33 @@ build-win32/bin/TowerExpedition/Debug/TowerExpedition.exe
 
 Debug 链接仍会报告 Cocos2d-x 随附 Chipmunk、Bullet 等第三方静态库缺少 PDB 的 `LNK4099` 警告，以及第三方运行库组合产生的 `LNK4098` 警告。当前这些警告不会阻止可执行文件生成，也不是网络模块源码错误；后续发布构建时再统一检查第三方运行库配置。
 
-## 15. 关键设计理由
+## 16. 关键设计理由
 
-### 15.1 为什么使用长度前缀
+### 16.1 为什么使用长度前缀
 
 TCP 只保证字节顺序，不保存业务消息边界。4 字节长度前缀可以让接收方在半包和粘包情况下准确恢复每条消息。
 
-### 15.2 为什么使用事件队列
+### 16.2 为什么使用事件队列
 
 Cocos2d-x 的场景和节点应在游戏主线程操作。网络线程只发布普通数据事件，可以避免随机崩溃和对象生命周期竞争。
 
-### 15.3 为什么房间状态只能由 `RoomManager` 修改
+### 16.3 为什么房间状态只能由 `RoomManager` 修改
 
 联机采用房主权威模式。如果 UI 或客户端能直接修改 `RoomState`，就可能绕过房间容量、角色占用和准备条件。集中修改入口使规则可测试、可同步、可审查。
 
-### 15.4 为什么状态变化需要版本号
+### 16.4 为什么状态变化需要版本号
 
 网络消息可能延迟到达。客户端后续只应用更高版本的状态，就能防止旧房间状态覆盖新状态。
 
-### 15.5 为什么失败操作不增加版本号
+### 16.5 为什么失败操作不增加版本号
 
 版本号表示权威状态实际发生变化。非法操作和重复的无变化操作不应制造虚假的新版本，否则会产生不必要的广播和界面刷新。
 
-## 16. 下一开发步骤
+## 17. 下一开发步骤
 
-下一步应开始入口和房间界面，建议按以下顺序实施：
+房间界面已完成人工确认，战斗同步底层也已实现。下一步是把成员一的具体 `IBattleController` 实例和战斗场景接到 `BattleSessionController`：房间进入 `IN_GAME` 后停止轮询房间会话，创建战斗会话；战斗按钮提交 `BattleAction`，界面根据最新 `BattleState` 重绘。随后补齐结算与返回房间流程，并进行双设备联调。
 
-1. 将默认 `HelloWorldScene` 替换为主菜单和模式选择入口。
-2. 实现 `RoomScene` 的创建、IP 输入、加入、角色选择、准备和错误提示。
-3. 在 `RoomScene::update()` 中驱动 `RoomSessionController` 并根据事件刷新按钮和玩家状态。
-4. 完成两个本机窗口的可视化房间流程后，再接入战斗控制器。
-
-## 17. 后续维护规则
+## 18. 后续维护规则
 
 以后每完成一个开发步骤，应同步更新本文档：
 
