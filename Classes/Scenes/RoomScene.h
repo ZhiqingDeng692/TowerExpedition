@@ -45,6 +45,7 @@ private:
 
     void handleSessionEvents();
     void refreshRoomView();
+    void enterBattle(const RoomSnapshot& room);
     void showSetup(bool visible);
     void setStatus(const std::string& text, const cocos2d::Color4B& color);
     void stopNetwork();
@@ -69,6 +70,7 @@ private:
     bool hosting{false};
     bool joinSent{false};
     bool leaving{false};
+    bool enteringBattle{false};
     std::uint64_t requestCounter{1};
     std::string activePlayerId;
 

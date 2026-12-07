@@ -2,6 +2,8 @@
 #include "Network/BattleProtocolHandler.h"
 #include "Network/BattleSnapshotStore.h"
 #include "Network/BattleStateCodec.h"
+#include "Content/GameContentProvider.h"
+#include "Core/BattleEngine.h"
 
 #include <iostream>
 #include <string>
@@ -109,6 +111,13 @@ void testAuthorityAndRejection()
 {
     FakeBattleController controller;
     BattleProtocolHandler handler(controller, "host", "guest", 5);
+    const auto synchronized = handler.handle(
+        NetworkMessage(NetworkMessageType::Connect, "guest", "", 9));
+    expect(synchronized.accepted && !synchronized.stateChanged,
+        "battle client should request the initial snapshot without changing state");
+    expect(synchronized.response.getType() == NetworkMessageType::StateSnapshot &&
+        synchronized.response.getStateVersion() == 5,
+        "initial synchronization should return the current snapshot version");
     BattleAction play;
     play.type = BattleActionType::PlayCard;
     play.cardInstanceId = 202;
@@ -154,6 +163,43 @@ void testSnapshotVersionFilter()
         "newer malformed snapshot should be rejected");
     expect(store.getLatestVersion() == 3, "malformed snapshot must not advance version");
 }
+
+void testRealBattleEngineIntegration()
+{
+    GameContentProvider content;
+    BattleEngine engine(content);
+    const std::vector<PlayerState> players = {
+        PlayerState("host", "character_warrior", 80, 80, 0, 0, 3, 3,
+            {"card_strike"}, {}, {CardInstanceState(1001, "card_strike")}, {}, {}, {}),
+        PlayerState("guest", "character_ranger", 70, 70, 0, 0, 3, 3,
+            {"card_strike"}, {}, {CardInstanceState(2001, "card_strike")}, {}, {}, {})
+    };
+    const auto started = engine.startBattle(
+        BattleConfig({EnemyConfig("enemy_1", "enemy_bandit")}, 7), players);
+    expect(started.isSuccess(), "real battle engine should start with network scene data");
+
+    BattleProtocolHandler handler(engine, "host", "guest", 1);
+    BattleAction strike;
+    strike.type = BattleActionType::PlayCard;
+    strike.cardInstanceId = 1001;
+    strike.target = TargetRef(TargetType::Enemy, "enemy_1");
+    const auto result = handler.handle(NetworkMessage(NetworkMessageType::PlayerAction,
+        "host", BattleActionCodec::serialize(strike), 30));
+    expect(result.accepted, "real battle engine should accept a valid network card action");
+    expect(result.response.getStateVersion() == 2,
+        "real engine action should produce the next authoritative version");
+
+    std::string error;
+    const auto snapshot = BattleStateCodec::deserialize(result.response.getPayload(), error);
+    expect(snapshot.has_value(), "real engine snapshot should deserialize: " + error);
+    if (snapshot && !snapshot->getEnemies().empty())
+    {
+        expect(snapshot->getEnemies().front().getHp() == 28,
+            "card_strike should reduce the official bandit from 34 HP to 28 HP");
+        expect(snapshot->getPlayers().front().getEnergy() == 2,
+            "card_strike should consume one energy in the authoritative snapshot");
+    }
+}
 }
 
 int main()
@@ -162,6 +208,7 @@ int main()
     testStateCodec();
     testAuthorityAndRejection();
     testSnapshotVersionFilter();
+    testRealBattleEngineIntegration();
 
     if (failures == 0)
     {

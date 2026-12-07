@@ -64,10 +64,17 @@ BattleProtocolHandler::BattleProtocolHandler(
 
 BattleProtocolResult BattleProtocolHandler::handle(const NetworkMessage& request)
 {
-    if (!request.isValid() || request.getType() != NetworkMessageType::PlayerAction)
-        return reject(request, "INVALID_MESSAGE", "Expected a valid PLAYER_ACTION message.");
+    if (!request.isValid())
+        return reject(request, "INVALID_MESSAGE", "Battle message failed validation.");
     if (request.getPlayerId() != hostPlayerId && request.getPlayerId() != remotePlayerId)
         return reject(request, "UNAUTHORIZED_PLAYER", "Player is not part of this battle.");
+
+    // A client sends CONNECT after leaving the room session to request the
+    // initial authoritative battle snapshot. It does not change state/version.
+    if (request.getType() == NetworkMessageType::Connect)
+        return {true, false, "Battle snapshot synchronized.", makeSnapshot(request.getRequestId())};
+    if (request.getType() != NetworkMessageType::PlayerAction)
+        return reject(request, "INVALID_MESSAGE", "Expected CONNECT or PLAYER_ACTION.");
 
     std::string decodeError;
     auto action = BattleActionCodec::deserialize(request.getPayload(), decodeError);

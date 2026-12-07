@@ -1,6 +1,7 @@
 #include "Scenes/RoomScene.h"
 
 #include "Scenes/ModeSelectScene.h"
+#include "Scenes/BattleScene.h"
 #include "ui/UIScale9Sprite.h"
 
 #include <algorithm>
@@ -193,12 +194,12 @@ void RoomScene::buildRoomView()
     roomRoot->addChild(guestPlayerLabel);
 
     ironcladItem = makeItem(
-        "IRONCLAD",
+        "WARRIOR",
         CC_CALLBACK_1(RoomScene::selectIronclad, this),
         14
     );
     silentItem = makeItem(
-        "SILENT",
+        "RANGER",
         CC_CALLBACK_1(RoomScene::selectSilent, this),
         14
     );
@@ -287,7 +288,7 @@ void RoomScene::hostRoom(Ref*)
     network = std::make_unique<NetworkManager>();
     roomManager = std::make_unique<RoomManager>(
         activePlayerId,
-        std::vector<std::string>{"ironclad", "silent"}
+        std::vector<std::string>{"character_warrior", "character_ranger"}
     );
     protocolHandler = std::make_unique<RoomProtocolHandler>(
         *roomManager,
@@ -357,7 +358,7 @@ void RoomScene::selectIronclad(Ref*)
     {
         session->submitCommand(
             NetworkMessageType::SelectCharacter,
-            "ironclad",
+            "character_warrior",
             nextRequestId()
         );
     }
@@ -369,7 +370,7 @@ void RoomScene::selectSilent(Ref*)
     {
         session->submitCommand(
             NetworkMessageType::SelectCharacter,
-            "silent",
+            "character_ranger",
             nextRequestId()
         );
     }
@@ -440,7 +441,7 @@ void RoomScene::goBack(Ref*)
 
 void RoomScene::update(float)
 {
-    if (!session)
+    if (!session || enteringBattle)
     {
         return;
     }
@@ -530,9 +531,11 @@ void RoomScene::refreshRoomView()
     {
         phaseLabel->setString("IN GAME  |  state v" + std::to_string(room.version));
         setStatus(
-            "Room start accepted. Battle scene integration is next.",
+            "Room start accepted. Entering battle...",
             Color4B(100, 220, 160, 255)
         );
+        enterBattle(room);
+        return;
     }
     else
     {
@@ -556,6 +559,27 @@ void RoomScene::refreshRoomView()
             }
         );
     setItemEnabled(startItem, canStart);
+}
+
+void RoomScene::enterBattle(const RoomSnapshot& room)
+{
+    if (enteringBattle || !network) return;
+    enteringBattle = true;
+
+    // Stop the room layer from consuming packets, but keep the established
+    // NetworkManager alive and transfer it to the battle scene.
+    session.reset();
+    protocolHandler.reset();
+    roomManager.reset();
+    Scene* battle = BattleScene::createScene(
+        std::move(network), room, activePlayerId, hosting);
+    if (battle == nullptr)
+    {
+        enteringBattle = false;
+        setStatus("Could not initialize the battle scene.", Color4B(235, 100, 100, 255));
+        return;
+    }
+    Director::getInstance()->replaceScene(TransitionFade::create(0.25f, battle));
 }
 
 void RoomScene::showSetup(bool visible)

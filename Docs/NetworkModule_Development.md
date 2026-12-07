@@ -8,7 +8,7 @@
 - 负责模块：联机系统与入口界面（D 模块）
 - 当前分支：`feature/network`
 - 技术环境：C++17、Cocos2d-x 4.0、CMake、Visual Studio 2022、WinSock2
-- 最后更新：2026-12-06
+- 最后更新：2026-12-07
 
 ## 2. 当前开发进度
 
@@ -50,13 +50,22 @@
 18. 完整序列化与解析玩家、牌堆、敌人和意图等 `BattleState` 字段。
 19. 客户端战斗快照缓存只接收更高版本，拒绝损坏快照且不推进版本。
 20. 新增 `BattleSessionController`，把真实 TCP 事件连接到权威处理器和客户端快照缓存。
+21. 合入团队 `origin/develop` 的正式战斗核心与内容实现，并接入 `GameContentProvider` 和 `BattleEngine`。
+22. 房间进入 `IN_GAME` 后保留现有 TCP 连接并切换到 `BattleScene`，不再停留在占位提示。
+23. 客户端进入战斗后通过 `CONNECT` 请求初始权威快照，避免房间协议误消费战斗消息。
+24. 战斗界面显示回合、玩家生命/护盾/能量、敌人状态、牌堆和手牌，支持出牌与结束回合。
+25. MSVC 构建统一使用 UTF-8 源码，并在 Debug 下使用 `/Z7` 规避工具链更新后的 PDB 服务版本冲突。
+26. 需要目标的卡牌改为先选卡、再明确选择自己、队友或敌人，无目标卡仍直接提交。
+27. 胜利、失败、正常离开和异常断线都会锁定战斗操作，并提供返回模式菜单入口。
+28. 战斗退出前发送 `Disconnect` 通知，对端可以区分正常离开与网络错误。
+29. 新增真实 TCP 战斗会话测试，覆盖初始快照、操作版本递增和正常退出通知。
 
 ### 2.3 尚未完成
 
 以下内容是下一阶段任务，不属于当前已完成功能：
 
-1. 把 `BattleSessionController` 接入成员一的具体战斗场景和控制器实例。
-2. 通用战斗结算和返回房间流程。
+1. 更完整的卡牌说明、选中动画和角色/敌人视觉资源。
+2. 将战斗奖励和冒险进度接入联机结束流程。
 3. 双设备完整联机流程。
 
 ## 3. 当前结构和数据流
@@ -127,6 +136,7 @@ PacketReceived / 本机房主操作
 | [`Classes/Scenes/MainMenuScene.h`](../Classes/Scenes/MainMenuScene.h) / [`.cpp`](../Classes/Scenes/MainMenuScene.cpp) | 游戏主菜单和退出入口 | 新增 |
 | [`Classes/Scenes/ModeSelectScene.h`](../Classes/Scenes/ModeSelectScene.h) / [`.cpp`](../Classes/Scenes/ModeSelectScene.cpp) | 单机/联机模式选择 | 新增 |
 | [`Classes/Scenes/RoomScene.h`](../Classes/Scenes/RoomScene.h) / [`.cpp`](../Classes/Scenes/RoomScene.cpp) | 房间设置、联机状态和准备流程界面 | 新增 |
+| [`Classes/Scenes/BattleScene.h`](../Classes/Scenes/BattleScene.h) / [`.cpp`](../Classes/Scenes/BattleScene.cpp) | 正式战斗核心接入、TCP 会话转交和基础联机战斗界面 | 新增 |
 | [`Classes/AppDelegate.cpp`](../Classes/AppDelegate.cpp) | 启动场景切换为主菜单 | 已修改 |
 | [`Tests/Network/NetworkProtocolTests.cpp`](../Tests/Network/NetworkProtocolTests.cpp) | 传输、消息校验和 JSON 协议测试 | 已修改 |
 | [`Tests/Network/RoomManagerTests.cpp`](../Tests/Network/RoomManagerTests.cpp) | 房间规则测试 | 已提交 |
@@ -577,22 +587,31 @@ TCP 提供连续字节流，不保证一次 `send()` 对应一次 `recv()`。`Pa
 
 该测试使用两个真实 `NetworkManager` 在 `127.0.0.1` 上建立 TCP 连接，完成客户端加入、双方选角色与准备、普通玩家开始被拒绝、房主开始、旧版本快照过滤，以及客户端异常断开后释放房间槽位。
 
-### 13.5 CMake 测试入口
+### 13.5 `BattleProtocolTests.cpp`
+
+该测试覆盖战斗操作 JSON、完整状态快照、身份与操作拒绝、旧快照过滤，并使用正式 `GameContentProvider` 和 `BattleEngine` 验证 `card_strike` 会把山贼从 34 HP 降到 28 HP。
+
+### 13.6 `BattleSessionControllerTests.cpp`
+
+该测试使用两个真实 `NetworkManager` 建立战斗 TCP 会话，验证客户端初始快照同步、操作后状态版本从 1 增至 2，以及正常离开通知被房主识别为 `PeerLeft`。
+
+### 13.7 CMake 测试入口
 
 路径：[`CMakeLists.txt`](../CMakeLists.txt)
 
-`BUILD_TESTING` 开启时生成五个轻量目标：
+`BUILD_TESTING` 开启时生成六个轻量目标：
 
 - `NetworkProtocolTests`
 - `RoomManagerTests`
 - `RoomProtocolHandlerTests`
 - `RoomSessionControllerTests`
 - `BattleProtocolTests`
+- `BattleSessionControllerTests`
 
 编译和运行命令：
 
 ```powershell
-cmake --build build-win32 --target NetworkProtocolTests RoomManagerTests RoomProtocolHandlerTests RoomSessionControllerTests BattleProtocolTests --config Debug
+cmake --build build-win32 --target NetworkProtocolTests RoomManagerTests RoomProtocolHandlerTests RoomSessionControllerTests BattleProtocolTests BattleSessionControllerTests --config Debug
 ctest --test-dir build-win32 -C Debug --output-on-failure
 ```
 
@@ -604,6 +623,7 @@ RoomManagerTests      Passed
 RoomProtocolHandlerTests Passed
 RoomSessionControllerTests Passed
 BattleProtocolTests    Passed
+BattleSessionControllerTests Passed
 100% tests passed, 0 tests failed
 ```
 
@@ -626,17 +646,23 @@ TCP 回环测试需要访问 `127.0.0.1`。如果运行环境禁止本机 socket
 进入房间后可以：
 
 - 查看房主、客人、角色、准备状态和房间版本。
-- 选择 `ironclad` 或 `silent`，角色冲突由房主规则拒绝。
+- 选择 `character_warrior` 或 `character_ranger`，角色冲突由房主规则拒绝。
 - 准备或取消准备。
 - 由房主在双方满足条件后开始游戏。
 - 显示网络连接、命令拒绝、断开和错误信息。
 - 离开时停止网络线程并返回模式选择。
 
-场景每帧调用 `RoomSessionController::update()`，所有 UI 刷新都发生在 Cocos2d-x 主线程。当前开始成功后显示等待战斗场景接入的提示，不会提前销毁联机连接或伪造战斗流程。
+场景每帧调用 `RoomSessionController::update()`，所有 UI 刷新都发生在 Cocos2d-x 主线程。开始成功后会停止房间协议轮询，把仍处于连接状态的 `NetworkManager` 所有权转交给 `BattleScene`。
+
+### 14.4 `BattleScene`
+
+房主使用正式 `GameContentProvider` 和 `BattleEngine` 创建权威战斗，客户端进入场景后请求初始快照。界面显示双方生命、护盾、能量、手牌与牌堆，以及敌人生命、状态和意图。
+
+无目标卡牌点击后直接提交；玩家或敌人目标卡牌会进入目标选择状态，只有选择合法目标后才发送操作。胜负结束、对端正常离开或连接中断后，场景会禁用出牌与结束回合，并把离开按钮切换为返回模式菜单。
 
 ## 15. 构建状态与已知环境问题
 
-网络和房间轻量目标可以成功编译，全部测试可以运行并通过。正式 `TowerExpedition` 目标已显式启用 C++17，并于 2026-12-06 成功编译和链接：
+网络、房间与战斗目标可以成功编译，全部测试可以运行并通过。正式 `TowerExpedition` 目标已显式启用 C++17，并于 2026-12-07 成功编译和链接：
 
 ```text
 build-win32/bin/TowerExpedition/Debug/TowerExpedition.exe
@@ -668,7 +694,7 @@ Cocos2d-x 的场景和节点应在游戏主线程操作。网络线程只发布�
 
 ## 17. 下一开发步骤
 
-房间界面已完成人工确认，战斗同步底层也已实现。下一步是把成员一的具体 `IBattleController` 实例和战斗场景接到 `BattleSessionController`：房间进入 `IN_GAME` 后停止轮询房间会话，创建战斗会话；战斗按钮提交 `BattleAction`，界面根据最新 `BattleState` 重绘。随后补齐结算与返回房间流程，并进行双设备联调。
+房间到战斗、正式战斗核心、明确目标选择、胜负锁定和正常/异常离开处理已经接通。下一步先人工运行两个窗口验收完整视觉流程，再接入卡牌说明、美术反馈和冒险奖励，最后进行双设备联调。
 
 ## 18. 后续维护规则
 

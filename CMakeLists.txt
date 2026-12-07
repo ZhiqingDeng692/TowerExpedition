@@ -30,6 +30,12 @@ set(APP_NAME TowerExpedition)
 
 project(${APP_NAME})
 
+# Store Debug symbols in object files. This avoids MSVC's external PDB server,
+# which can become version-mismatched after a Visual Studio toolset update.
+if(MSVC)
+    add_compile_options(/utf-8 $<$<CONFIG:Debug>:/Z7>)
+endif()
+
 if(XCODE)
     if(NOT DEFINED CMAKE_XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET)
         SET(CMAKE_XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET 8.0)
@@ -311,6 +317,14 @@ if(BUILD_TESTING)
 
     add_executable(BattleProtocolTests
         Tests/Network/BattleProtocolTests.cpp
+        Classes/Content/BanditBehavior.cpp
+        Classes/Content/BanditLeaderBehavior.cpp
+        Classes/Content/GameContentProvider.cpp
+        Classes/Content/PoisonArcherBehavior.cpp
+        Classes/Core/BattleEngine.cpp
+        Classes/Core/BattleEventManager.cpp
+        Classes/Core/EffectResolver.cpp
+        Classes/Core/TurnManager.cpp
         Classes/Network/BattleActionCodec.cpp
         Classes/Network/BattleProtocolHandler.cpp
         Classes/Network/BattleSnapshotStore.cpp
@@ -325,6 +339,30 @@ if(BUILD_TESTING)
     target_compile_features(BattleProtocolTests PRIVATE cxx_std_17)
 
     add_test(NAME BattleProtocolTests COMMAND BattleProtocolTests)
+
+    add_executable(BattleSessionControllerTests
+        Tests/Network/BattleSessionControllerTests.cpp
+        Classes/Network/BattleActionCodec.cpp
+        Classes/Network/BattleProtocolHandler.cpp
+        Classes/Network/BattleSessionController.cpp
+        Classes/Network/BattleSnapshotStore.cpp
+        Classes/Network/BattleStateCodec.cpp
+        Classes/Network/NetworkManager.cpp
+        Classes/Network/NetworkMessage.cpp
+        Classes/Network/PacketCodec.cpp
+        Classes/Network/TcpSocket.cpp
+    )
+
+    target_include_directories(BattleSessionControllerTests
+        PRIVATE Classes
+        PRIVATE ${COCOS2DX_ROOT_PATH}/external
+    )
+    target_compile_features(BattleSessionControllerTests PRIVATE cxx_std_17)
+    if(WIN32)
+        target_link_libraries(BattleSessionControllerTests PRIVATE ws2_32)
+    endif()
+
+    add_test(NAME BattleSessionControllerTests COMMAND BattleSessionControllerTests)
 endif()
 
 if(APPLE)

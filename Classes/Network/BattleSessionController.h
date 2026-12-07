@@ -22,6 +22,7 @@ enum class BattleSessionEventType
     SnapshotUpdated,
     ActionRejected,
     StaleSnapshotIgnored,
+    PeerLeft,
     Disconnected,
     Error
 };
@@ -44,6 +45,7 @@ public:
 
     void update();
     bool submitAction(const BattleAction& action, std::uint64_t requestId);
+    bool notifyLeaving(std::uint64_t requestId);
     bool pollEvent(BattleSessionEvent& event);
 
     BattleSessionRole getRole() const;

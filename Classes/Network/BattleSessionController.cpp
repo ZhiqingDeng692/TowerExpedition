@@ -26,6 +26,10 @@ BattleSessionController::BattleSessionController(
 {
     if (localPlayerId.empty())
         throw std::invalid_argument("Client player ID must not be empty.");
+
+    // The room START_GAME snapshot is delivered before this controller is
+    // created, so the host is already ready to answer the synchronization.
+    sendMessage(NetworkMessage(NetworkMessageType::Connect, localPlayerId, "", 1));
 }
 
 void BattleSessionController::update()
@@ -79,6 +83,16 @@ bool BattleSessionController::submitAction(const BattleAction& action, std::uint
     return result.accepted;
 }
 
+bool BattleSessionController::notifyLeaving(std::uint64_t requestId)
+{
+    return sendMessage(NetworkMessage(
+        NetworkMessageType::Disconnect,
+        localPlayerId,
+        "",
+        requestId
+    ));
+}
+
 bool BattleSessionController::pollEvent(BattleSessionEvent& event)
 {
     if (events.empty()) return false;
@@ -98,6 +112,14 @@ void BattleSessionController::handlePacket(const std::string& payload)
     if (!message)
     {
         publish(BattleSessionEventType::Error, error);
+        return;
+    }
+    if (message->getType() == NetworkMessageType::Disconnect)
+    {
+        publish(BattleSessionEventType::PeerLeft,
+            "The other player left the battle.",
+            message->getRequestId(),
+            message->getStateVersion());
         return;
     }
     if (role == BattleSessionRole::Host)
