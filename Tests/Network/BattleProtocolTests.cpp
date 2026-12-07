@@ -105,6 +105,19 @@ void testStateCodec()
         expect(decoded->getEnemies()[0].getIntent().getValue() == 6, "enemy intent should round-trip");
     }
     expect(!BattleStateCodec::deserialize("{}", error), "incomplete state should be rejected");
+
+    const auto guestView = BattleStateCodec::deserialize(
+        BattleStateCodec::serializeForPlayer(state(), "guest"), error);
+    expect(guestView.has_value(), "filtered guest snapshot should deserialize: " + error);
+    if (guestView && guestView->getPlayers().size() == 2)
+    {
+        expect(guestView->getPlayers()[0].getHand().empty() &&
+            guestView->getPlayers()[0].getDeck().empty(),
+            "guest snapshot should hide the host hand and deck");
+        expect(guestView->getPlayers()[1].getHand().size() == 1 &&
+            guestView->getPlayers()[1].getHand()[0].getInstanceId() == 202,
+            "guest snapshot should preserve the guest private card state");
+    }
 }
 
 void testAuthorityAndRejection()
@@ -118,6 +131,18 @@ void testAuthorityAndRejection()
     expect(synchronized.response.getType() == NetworkMessageType::StateSnapshot &&
         synchronized.response.getStateVersion() == 5,
         "initial synchronization should return the current snapshot version");
+    std::string snapshotError;
+    const auto synchronizedState = BattleStateCodec::deserialize(
+        synchronized.response.getPayload(), snapshotError);
+    expect(synchronizedState.has_value(),
+        "filtered synchronization snapshot should deserialize: " + snapshotError);
+    if (synchronizedState && synchronizedState->getPlayers().size() == 2)
+    {
+        expect(synchronizedState->getPlayers()[0].getHand().empty(),
+            "remote synchronization should hide the host hand");
+        expect(synchronizedState->getPlayers()[1].getHand().size() == 1,
+            "remote synchronization should include the remote player's hand");
+    }
     BattleAction play;
     play.type = BattleActionType::PlayCard;
     play.cardInstanceId = 202;

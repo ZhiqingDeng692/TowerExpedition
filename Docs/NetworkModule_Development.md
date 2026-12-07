@@ -59,13 +59,22 @@
 27. 胜利、失败、正常离开和异常断线都会锁定战斗操作，并提供返回模式菜单入口。
 28. 战斗退出前发送 `Disconnect` 通知，对端可以区分正常离开与网络错误。
 29. 新增真实 TCP 战斗会话测试，覆盖初始快照、操作版本递增和正常退出通知。
+30. 战斗手牌显示由内容 ID 生成的可读英文名称；点击后展示由 `CardDefinition` 实时生成的费用、目标和效果说明，兼容当前不含中文字形的字体资源。
+31. 需要目标的卡牌增加持续脉冲选中动画，再次点击同一张牌可取消选择；无目标卡增加即时点击反馈。
+32. 玩家、队友和敌人区域增加独立配色面板与身份徽标，敌人意图显示具体行动类型和数值。
+33. 权威端按快照接收者过滤私人战斗信息：只保留接收者自己的完整牌组、手牌和抽牌堆，对队友隐藏这些集合；弃牌堆、消耗堆和公共战斗属性仍可同步。
+34. 新增独立联机战斗结算页；胜负锁定后可查看回合数和双方最终生命、护盾及牌组统计，进入结算前会发送正常离开通知并关闭网络线程。
+35. 选择性接入 C 的 `RunState` 和 `ChapterAdventure`，新增保留真实联机玩家 ID/状态的章节工厂重载；胜利结算使用 C 的奖励 offer、重复领取保护和牌组更新逻辑。
+36. 新增房主权威 `MultiplayerRunCoordinator`，组合双方各自的 C `RunState`，统一结算战斗、隔离私人奖励 offer、等待双方完成奖励，并输出共享下一节点和下一场 `BattleConfig`。
+37. 新增冒险阶段网络协议：客户端可提交自己的选牌/跳过决定，房主校验奖励归属；仅房主可在双方结算后选择下一战斗节点，并向双方生成各自过滤后的 `AdventureSnapshot`。协议拒绝冒领、提前推进、客人推进和当前核心流程尚未接入的商店/营火节点。
+38. 完成核心联机闭环：战斗结束不再断开 TCP，双方进入联网结算页并分别处理私人奖励；房主在双方结算后选择下一战斗节点，双方自动切换到下一场战斗。下一战重新从持久牌组创建卡牌实例，并保留双方玩家 ID、剩余生命、遗物和已领取卡牌。战斗/结算协议均加入跨场景同步重试，避免两端切换速度不同导致丢失初始快照。
 
 ### 2.3 尚未完成
 
 以下内容是下一阶段任务，不属于当前已完成功能：
 
-1. 更完整的卡牌说明、选中动画和角色/敌人视觉资源。
-2. 将战斗奖励和冒险进度接入联机结束流程。
+1. 正式角色/敌人美术图片及战斗效果动画。
+2. 将已更新的本地 `RunState` 继续传入下一场联机战斗，并由房主同步双方的章节节点选择。
 3. 双设备完整联机流程。
 
 ## 3. 当前结构和数据流
@@ -129,20 +138,29 @@ PacketReceived / 本机房主操作
 | [`Classes/Network/RoomSessionController.h`](../Classes/Network/RoomSessionController.h) | 主线程房间会话接口和界面事件 | 新增 |
 | [`Classes/Network/RoomSessionController.cpp`](../Classes/Network/RoomSessionController.cpp) | 网络轮询、命令发送、响应处理和版本过滤 | 新增 |
 | [`Classes/Network/BattleActionCodec.h`](../Classes/Network/BattleActionCodec.h) / [`.cpp`](../Classes/Network/BattleActionCodec.cpp) | 出牌、结束回合操作的严格 JSON 编解码 | 新增 |
-| [`Classes/Network/BattleStateCodec.h`](../Classes/Network/BattleStateCodec.h) / [`.cpp`](../Classes/Network/BattleStateCodec.cpp) | 完整战斗状态快照编解码与校验 | 新增 |
+| [`Classes/Network/BattleStateCodec.h`](../Classes/Network/BattleStateCodec.h) / [`.cpp`](../Classes/Network/BattleStateCodec.cpp) | 战斗状态快照编解码、接收者隐私过滤与校验 | 新增 |
 | [`Classes/Network/BattleProtocolHandler.h`](../Classes/Network/BattleProtocolHandler.h) / [`.cpp`](../Classes/Network/BattleProtocolHandler.cpp) | 房主身份校验、权威操作执行和快照/拒绝响应 | 新增 |
 | [`Classes/Network/BattleSnapshotStore.h`](../Classes/Network/BattleSnapshotStore.h) / [`.cpp`](../Classes/Network/BattleSnapshotStore.cpp) | 客户端战斗快照缓存和版本过滤 | 新增 |
 | [`Classes/Network/BattleSessionController.h`](../Classes/Network/BattleSessionController.h) / [`.cpp`](../Classes/Network/BattleSessionController.cpp) | 战斗阶段 TCP 会话、操作发送和事件发布 | 新增 |
+| [`Classes/Adventure/RunState.h`](../Classes/Adventure/RunState.h) / [`.cpp`](../Classes/Adventure/RunState.cpp) | C 的章节状态、奖励 offer 和进度校验（选择性接入） | 接入 |
+| [`Classes/Adventure/ChapterAdventure.h`](../Classes/Adventure/ChapterAdventure.h) / [`.cpp`](../Classes/Adventure/ChapterAdventure.cpp) | C 的章节配置及真实联机玩家状态工厂 | 接入并扩展 |
+| [`Classes/Adventure/MultiplayerRunCoordinator.h`](../Classes/Adventure/MultiplayerRunCoordinator.h) / [`.cpp`](../Classes/Adventure/MultiplayerRunCoordinator.cpp) | 房主权威双人章节、奖励隔离和下一战配置 | 新增 |
+| [`Classes/Network/AdventureActionCodec.h`](../Classes/Network/AdventureActionCodec.h) / [`.cpp`](../Classes/Network/AdventureActionCodec.cpp) | 奖励决定与下一节点请求的严格 JSON 编解码 | 新增 |
+| [`Classes/Network/AdventureStateCodec.h`](../Classes/Network/AdventureStateCodec.h) / [`.cpp`](../Classes/Network/AdventureStateCodec.cpp) | 按查看者隔离私人奖励的冒险快照编解码 | 新增 |
+| [`Classes/Network/AdventureProtocolHandler.h`](../Classes/Network/AdventureProtocolHandler.h) / [`.cpp`](../Classes/Network/AdventureProtocolHandler.cpp) | 房主权威奖励校验、共享推进与版本管理 | 新增 |
+| [`Classes/Network/AdventureSessionController.h`](../Classes/Network/AdventureSessionController.h) / [`.cpp`](../Classes/Network/AdventureSessionController.cpp) | 结算阶段 TCP 收发、私人快照应用、操作广播及切场景重试 | 新增 |
 | [`Classes/Scenes/MainMenuScene.h`](../Classes/Scenes/MainMenuScene.h) / [`.cpp`](../Classes/Scenes/MainMenuScene.cpp) | 游戏主菜单和退出入口 | 新增 |
 | [`Classes/Scenes/ModeSelectScene.h`](../Classes/Scenes/ModeSelectScene.h) / [`.cpp`](../Classes/Scenes/ModeSelectScene.cpp) | 单机/联机模式选择 | 新增 |
 | [`Classes/Scenes/RoomScene.h`](../Classes/Scenes/RoomScene.h) / [`.cpp`](../Classes/Scenes/RoomScene.cpp) | 房间设置、联机状态和准备流程界面 | 新增 |
 | [`Classes/Scenes/BattleScene.h`](../Classes/Scenes/BattleScene.h) / [`.cpp`](../Classes/Scenes/BattleScene.cpp) | 正式战斗核心接入、TCP 会话转交和基础联机战斗界面 | 新增 |
+| [`Classes/Scenes/BattleResultScene.h`](../Classes/Scenes/BattleResultScene.h) / [`.cpp`](../Classes/Scenes/BattleResultScene.cpp) | 联机胜负结算、最终玩家状态展示和安全返回 | 新增 |
 | [`Classes/AppDelegate.cpp`](../Classes/AppDelegate.cpp) | 启动场景切换为主菜单 | 已修改 |
 | [`Tests/Network/NetworkProtocolTests.cpp`](../Tests/Network/NetworkProtocolTests.cpp) | 传输、消息校验和 JSON 协议测试 | 已修改 |
 | [`Tests/Network/RoomManagerTests.cpp`](../Tests/Network/RoomManagerTests.cpp) | 房间规则测试 | 已提交 |
 | [`Tests/Network/RoomProtocolHandlerTests.cpp`](../Tests/Network/RoomProtocolHandlerTests.cpp) | 房间消息、身份和快照测试 | 新增 |
 | [`Tests/Network/RoomSessionControllerTests.cpp`](../Tests/Network/RoomSessionControllerTests.cpp) | TCP 双端房间会话集成测试 | 新增 |
 | [`Tests/Network/BattleProtocolTests.cpp`](../Tests/Network/BattleProtocolTests.cpp) | 战斗操作、快照、权威拒绝和版本过滤测试 | 新增 |
+| [`Tests/Adventure/NetworkRunIntegrationTests.cpp`](../Tests/Adventure/NetworkRunIntegrationTests.cpp) | 联机玩家 ID、战后奖励、冒领/越权拒绝、下一战推进、牌组与生命持久化 | 新增 |
 | [`CMakeLists.txt`](../CMakeLists.txt) | 正式工程源码发现和测试目标注册 | 已修改 |
 
 ## 5. 公共网络类型
@@ -595,11 +613,15 @@ TCP 提供连续字节流，不保证一次 `send()` 对应一次 `recv()`。`Pa
 
 该测试使用两个真实 `NetworkManager` 建立战斗 TCP 会话，验证客户端初始快照同步、操作后状态版本从 1 增至 2，以及正常离开通知被房主识别为 `PeerLeft`。
 
-### 13.7 CMake 测试入口
+### 13.7 `NetworkRunIntegrationTests.cpp`
+
+`NetworkRunIntegrationTests` 额外验证 D 的联机玩家状态可以进入 C 的章节奖励流程，并保持玩家 ID、战后生命和更新后的牌组。
+
+### 13.8 CMake 测试入口
 
 路径：[`CMakeLists.txt`](../CMakeLists.txt)
 
-`BUILD_TESTING` 开启时生成六个轻量目标：
+`BUILD_TESTING` 开启时生成七个轻量目标：
 
 - `NetworkProtocolTests`
 - `RoomManagerTests`
@@ -607,11 +629,12 @@ TCP 提供连续字节流，不保证一次 `send()` 对应一次 `recv()`。`Pa
 - `RoomSessionControllerTests`
 - `BattleProtocolTests`
 - `BattleSessionControllerTests`
+- `NetworkRunIntegrationTests`
 
 编译和运行命令：
 
 ```powershell
-cmake --build build-win32 --target NetworkProtocolTests RoomManagerTests RoomProtocolHandlerTests RoomSessionControllerTests BattleProtocolTests BattleSessionControllerTests --config Debug
+cmake --build build-win32 --target NetworkProtocolTests RoomManagerTests RoomProtocolHandlerTests RoomSessionControllerTests BattleProtocolTests BattleSessionControllerTests NetworkRunIntegrationTests --config Debug
 ctest --test-dir build-win32 -C Debug --output-on-failure
 ```
 
@@ -624,6 +647,7 @@ RoomProtocolHandlerTests Passed
 RoomSessionControllerTests Passed
 BattleProtocolTests    Passed
 BattleSessionControllerTests Passed
+NetworkRunIntegrationTests Passed
 100% tests passed, 0 tests failed
 ```
 
@@ -694,7 +718,7 @@ Cocos2d-x 的场景和节点应在游戏主线程操作。网络线程只发布�
 
 ## 17. 下一开发步骤
 
-房间到战斗、正式战斗核心、明确目标选择、胜负锁定和正常/异常离开处理已经接通。下一步先人工运行两个窗口验收完整视觉流程，再接入卡牌说明、美术反馈和冒险奖励，最后进行双设备联调。
+房间创建/加入、角色与准备、双人权威战斗、战后私人奖励、房主选择下一战以及双方自动进入下一战已经形成可编译的核心作业闭环。下一步仅需人工启动两个窗口验收完整交互，并根据作业展示需要决定是否补充商店、营火、美术和动画；这些不再阻塞核心联机演示。
 
 ## 18. 后续维护规则
 

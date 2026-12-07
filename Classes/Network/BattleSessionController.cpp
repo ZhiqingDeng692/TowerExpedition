@@ -13,7 +13,7 @@ BattleSessionController::BattleSessionController(
       hostHandler(&hostHandler),
       localPlayerId(hostHandler.getHostPlayerId())
 {
-    applySnapshot(hostHandler.makeSnapshot());
+    applySnapshot(hostHandler.makeSnapshotFor(localPlayerId));
 }
 
 BattleSessionController::BattleSessionController(
@@ -43,7 +43,8 @@ void BattleSessionController::update()
             break;
         case NetworkEventType::Connected:
             publish(BattleSessionEventType::Connected, event.payload);
-            if (role == BattleSessionRole::Host) sendMessage(hostHandler->makeSnapshot());
+            if (role == BattleSessionRole::Host)
+                sendMessage(hostHandler->makeSnapshotFor(hostHandler->getRemotePlayerId()));
             break;
         case NetworkEventType::PacketReceived:
             handlePacket(event.payload);
@@ -56,6 +57,11 @@ void BattleSessionController::update()
             break;
         }
     }
+    if (role == BattleSessionRole::Client && !snapshots.getState() &&
+        network.getState() == ConnectionState::Connected &&
+        ++synchronizationTicks % 60 == 0)
+        sendMessage(NetworkMessage(NetworkMessageType::Connect,
+            localPlayerId, "", 1 + synchronizationTicks));
 }
 
 bool BattleSessionController::submitAction(const BattleAction& action, std::uint64_t requestId)
@@ -73,7 +79,9 @@ bool BattleSessionController::submitAction(const BattleAction& action, std::uint
     if (result.accepted)
     {
         applySnapshot(result.response);
-        if (network.getState() == ConnectionState::Connected) sendMessage(result.response);
+        if (network.getState() == ConnectionState::Connected)
+            sendMessage(hostHandler->makeSnapshotFor(
+                hostHandler->getRemotePlayerId(), requestId));
     }
     else
     {
@@ -126,7 +134,9 @@ void BattleSessionController::handlePacket(const std::string& payload)
     {
         const auto result = hostHandler->handle(*message);
         sendMessage(result.response);
-        if (result.accepted) applySnapshot(result.response);
+        if (result.accepted)
+            applySnapshot(hostHandler->makeSnapshotFor(
+                localPlayerId, result.response.getRequestId()));
         else publish(BattleSessionEventType::ActionRejected, result.response.getPayload(),
             result.response.getRequestId(), result.response.getStateVersion());
         return;

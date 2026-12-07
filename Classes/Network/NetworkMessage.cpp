@@ -29,6 +29,9 @@ const char* messageTypeToString(NetworkMessageType type)
     case NetworkMessageType::RoomState: return "ROOM_STATE";
     case NetworkMessageType::PlayerAction: return "PLAYER_ACTION";
     case NetworkMessageType::StateSnapshot: return "STATE_SNAPSHOT";
+    case NetworkMessageType::RewardChoice: return "REWARD_CHOICE";
+    case NetworkMessageType::AdventureSnapshot: return "ADVENTURE_SNAPSHOT";
+    case NetworkMessageType::SelectAdventureNode: return "SELECT_ADVENTURE_NODE";
     case NetworkMessageType::ActionRejected: return "ACTION_REJECTED";
     case NetworkMessageType::Disconnect: return "DISCONNECT";
     case NetworkMessageType::Error: return "ERROR";
@@ -50,6 +53,9 @@ NetworkMessageType messageTypeFromString(const std::string& type)
     if (type == "ROOM_STATE") return NetworkMessageType::RoomState;
     if (type == "PLAYER_ACTION") return NetworkMessageType::PlayerAction;
     if (type == "STATE_SNAPSHOT") return NetworkMessageType::StateSnapshot;
+    if (type == "REWARD_CHOICE") return NetworkMessageType::RewardChoice;
+    if (type == "ADVENTURE_SNAPSHOT") return NetworkMessageType::AdventureSnapshot;
+    if (type == "SELECT_ADVENTURE_NODE") return NetworkMessageType::SelectAdventureNode;
     if (type == "ACTION_REJECTED") return NetworkMessageType::ActionRejected;
     if (type == "DISCONNECT") return NetworkMessageType::Disconnect;
     if (type == "ERROR") return NetworkMessageType::Error;
@@ -133,9 +139,12 @@ bool NetworkMessage::isValid() const
         return stateVersion > 0 && !payload.empty();
 
     case NetworkMessageType::PlayerAction:
+    case NetworkMessageType::RewardChoice:
+    case NetworkMessageType::SelectAdventureNode:
         return requestId > 0 && !payload.empty();
 
     case NetworkMessageType::StateSnapshot:
+    case NetworkMessageType::AdventureSnapshot:
         return stateVersion > 0 && !payload.empty();
 
     case NetworkMessageType::ActionRejected:

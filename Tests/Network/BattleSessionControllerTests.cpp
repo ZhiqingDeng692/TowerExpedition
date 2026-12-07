@@ -119,6 +119,16 @@ void testBattleSessionFlow()
         "client should receive the initial battle snapshot");
     expect(client.getSnapshotStore().getLatestVersion() == 1,
         "initial battle snapshot should have version one");
+    const auto& clientState = client.getSnapshotStore().getState();
+    expect(clientState && clientState->getPlayers().size() == 2 &&
+        clientState->getPlayers()[0].getHand().empty() &&
+        clientState->getPlayers()[1].getHand().size() == 1,
+        "client snapshot should expose only the client's private hand");
+    const auto& hostState = host.getSnapshotStore().getState();
+    expect(hostState && hostState->getPlayers().size() == 2 &&
+        hostState->getPlayers()[0].getHand().size() == 1 &&
+        hostState->getPlayers()[1].getHand().empty(),
+        "host snapshot should expose only the host's private hand");
 
     BattleAction endTurn;
     endTurn.type = BattleActionType::EndTurn;
@@ -128,6 +138,14 @@ void testBattleSessionFlow()
         "client should receive the authoritative action snapshot");
     expect(client.getSnapshotStore().getLatestVersion() == 2,
         "accepted action should advance client battle version");
+    const auto& updatedClientState = client.getSnapshotStore().getState();
+    const auto& updatedHostState = host.getSnapshotStore().getState();
+    expect(updatedClientState && updatedClientState->getPlayers()[0].getHand().empty() &&
+        updatedClientState->getPlayers()[1].getHand().size() == 1,
+        "remote action response should remain filtered for the client");
+    expect(updatedHostState && updatedHostState->getPlayers()[0].getHand().size() == 1 &&
+        updatedHostState->getPlayers()[1].getHand().empty(),
+        "remote action should refresh a separately filtered host snapshot");
 
     expect(client.notifyLeaving(21), "client should send a normal leave notification");
     expect(waitForEvent(host, client, host,

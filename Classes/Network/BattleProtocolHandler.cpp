@@ -72,7 +72,8 @@ BattleProtocolResult BattleProtocolHandler::handle(const NetworkMessage& request
     // A client sends CONNECT after leaving the room session to request the
     // initial authoritative battle snapshot. It does not change state/version.
     if (request.getType() == NetworkMessageType::Connect)
-        return {true, false, "Battle snapshot synchronized.", makeSnapshot(request.getRequestId())};
+        return {true, false, "Battle snapshot synchronized.",
+            makeSnapshotFor(request.getPlayerId(), request.getRequestId())};
     if (request.getType() != NetworkMessageType::PlayerAction)
         return reject(request, "INVALID_MESSAGE", "Expected CONNECT or PLAYER_ACTION.");
 
@@ -87,13 +88,23 @@ BattleProtocolResult BattleProtocolHandler::handle(const NetworkMessage& request
         return reject(request, actionErrorCode(result.getError()), result.getMessage());
 
     ++stateVersion;
-    return {true, true, result.getMessage(), makeSnapshot(request.getRequestId())};
+    return {true, true, result.getMessage(),
+        makeSnapshotFor(request.getPlayerId(), request.getRequestId())};
 }
 
 NetworkMessage BattleProtocolHandler::makeSnapshot(std::uint64_t requestId) const
 {
+    return makeSnapshotFor(hostPlayerId, requestId);
+}
+
+NetworkMessage BattleProtocolHandler::makeSnapshotFor(
+    const PlayerId& viewerPlayerId,
+    std::uint64_t requestId
+) const
+{
     return NetworkMessage(NetworkMessageType::StateSnapshot, hostPlayerId,
-        BattleStateCodec::serialize(controller.getState()), requestId, stateVersion);
+        BattleStateCodec::serializeForPlayer(controller.getState(), viewerPlayerId),
+        requestId, stateVersion);
 }
 
 std::uint64_t BattleProtocolHandler::getStateVersion() const

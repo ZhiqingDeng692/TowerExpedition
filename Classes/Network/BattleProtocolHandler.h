@@ -27,6 +27,10 @@ public:
 
     BattleProtocolResult handle(const NetworkMessage& request);
     NetworkMessage makeSnapshot(std::uint64_t requestId = 0) const;
+    NetworkMessage makeSnapshotFor(
+        const PlayerId& viewerPlayerId,
+        std::uint64_t requestId = 0
+    ) const;
     std::uint64_t getStateVersion() const;
     const std::string& getHostPlayerId() const;
     const std::string& getRemotePlayerId() const;

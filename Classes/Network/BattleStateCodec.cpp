@@ -160,8 +160,18 @@ bool parseIntent(const std::string& value, EnemyActionType& output)
 
 std::string BattleStateCodec::serialize(const BattleState& state)
 {
+    return serializeForPlayer(state, "");
+}
+
+std::string BattleStateCodec::serializeForPlayer(
+    const BattleState& state,
+    const PlayerId& viewerPlayerId
+)
+{
     rapidjson::StringBuffer buffer;
     Writer writer(buffer);
+    const std::vector<std::string> hiddenStrings;
+    const std::vector<CardInstanceState> hiddenCards;
     writer.StartObject();
     writer.Key("round"); writer.Int(state.getRound());
     writer.Key("activePlayerId"); writeString(writer, state.getActivePlayerId());
@@ -170,6 +180,8 @@ std::string BattleStateCodec::serialize(const BattleState& state)
     writer.Key("players"); writer.StartArray();
     for (const auto& player : state.getPlayers())
     {
+        const bool includePrivateState = viewerPlayerId.empty() ||
+            player.getPlayerId() == viewerPlayerId;
         writer.StartObject();
         writer.Key("playerId"); writeString(writer, player.getPlayerId());
         writer.Key("characterId"); writeString(writer, player.getCharacterId());
@@ -179,10 +191,13 @@ std::string BattleStateCodec::serialize(const BattleState& state)
         writer.Key("poison"); writer.Int(player.getPoison());
         writer.Key("energy"); writer.Int(player.getEnergy());
         writer.Key("maxEnergy"); writer.Int(player.getMaxEnergy());
-        writer.Key("deck"); writeStrings(writer, player.getDeck());
+        writer.Key("deck"); writeStrings(writer,
+            includePrivateState ? player.getDeck() : hiddenStrings);
         writer.Key("relics"); writeStrings(writer, player.getRelics());
-        writer.Key("hand"); writeCards(writer, player.getHand());
-        writer.Key("drawPile"); writeCards(writer, player.getDrawPile());
+        writer.Key("hand"); writeCards(writer,
+            includePrivateState ? player.getHand() : hiddenCards);
+        writer.Key("drawPile"); writeCards(writer,
+            includePrivateState ? player.getDrawPile() : hiddenCards);
         writer.Key("discardPile"); writeCards(writer, player.getDiscardPile());
         writer.Key("exhaustPile"); writeCards(writer, player.getExhaustPile());
         writer.EndObject();

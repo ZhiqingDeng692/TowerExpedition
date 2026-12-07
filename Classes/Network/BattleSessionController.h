@@ -65,4 +65,5 @@ private:
     std::string localPlayerId;
     BattleSnapshotStore snapshots;
     std::queue<BattleSessionEvent> events;
+    unsigned int synchronizationTicks{0};
 };

@@ -20,6 +20,9 @@ enum class NetworkMessageType
     RoomState,
     PlayerAction,
     StateSnapshot,
+    RewardChoice,
+    AdventureSnapshot,
+    SelectAdventureNode,
     ActionRejected,
     Disconnect,
     Error

@@ -566,17 +566,24 @@ void RoomScene::enterBattle(const RoomSnapshot& room)
     if (enteringBattle || !network) return;
     enteringBattle = true;
 
+    // room normally aliases RoomSessionController::currentRoom. Preserve it
+    // before destroying the session that owns the snapshot.
+    const RoomSnapshot battleRoom = room;
+
     // Stop the room layer from consuming packets, but keep the established
     // NetworkManager alive and transfer it to the battle scene.
     session.reset();
     protocolHandler.reset();
     roomManager.reset();
     Scene* battle = BattleScene::createScene(
-        std::move(network), room, activePlayerId, hosting);
+        std::move(network), battleRoom, activePlayerId, hosting);
     if (battle == nullptr)
     {
         enteringBattle = false;
-        setStatus("Could not initialize the battle scene.", Color4B(235, 100, 100, 255));
+        const std::string& detail = BattleScene::getLastInitializationError();
+        setStatus(detail.empty() ? "Could not initialize the battle scene."
+            : "Battle initialization failed: " + detail,
+            Color4B(235, 100, 100, 255));
         return;
     }
     Director::getInstance()->replaceScene(TransitionFade::create(0.25f, battle));

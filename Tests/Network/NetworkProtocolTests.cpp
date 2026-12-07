@@ -69,6 +69,14 @@ void testNetworkMessageValidation()
         "state snapshot with a version and payload should be valid"
     );
     expect(
+        NetworkMessage(NetworkMessageType::RewardChoice, "player_1", "choice", 43).isValid(),
+        "reward choice should require a request ID and payload"
+    );
+    expect(
+        NetworkMessage(NetworkMessageType::AdventureSnapshot, "host", "progress", 0, 18).isValid(),
+        "adventure snapshot should require a version and payload"
+    );
+    expect(
         NetworkMessage(
             NetworkMessageType::SelectCharacter,
             "player_1",
@@ -115,6 +123,15 @@ void testNetworkMessageSerialization()
         decodedSelection.has_value() &&
             decodedSelection->getType() == NetworkMessageType::SelectCharacter,
         "select-character message should round-trip"
+    );
+
+    const NetworkMessage adventure(
+        NetworkMessageType::SelectAdventureNode, "host", R"({"nodeId":"ridge"})", 44);
+    const auto decodedAdventure = NetworkMessage::deserialize(adventure.serialize(), error);
+    expect(decodedAdventure &&
+        decodedAdventure->getType() == NetworkMessageType::SelectAdventureNode &&
+        decodedAdventure->getRequestId() == 44,
+        "adventure node selection should round-trip"
     );
 }
 

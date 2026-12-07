@@ -89,7 +89,6 @@ list(APPEND GAME_HEADER
 # ==================================================
 
 file(GLOB_RECURSE GAME_MODULE_SOURCE
-    CONFIGURE_DEPENDS
     Classes/Core/*.cpp
     Classes/Content/*.cpp
     Classes/Adventure/*.cpp
@@ -101,7 +100,6 @@ file(GLOB_RECURSE GAME_MODULE_SOURCE
 
 # 自动收集四人开发模块的头文件
 file(GLOB_RECURSE GAME_MODULE_HEADER
-    CONFIGURE_DEPENDS
     Classes/Core/*.h
     Classes/Content/*.h
     Classes/Adventure/*.h
@@ -113,6 +111,31 @@ file(GLOB_RECURSE GAME_MODULE_HEADER
 
 list(APPEND GAME_SOURCE ${GAME_MODULE_SOURCE})
 list(APPEND GAME_HEADER ${GAME_MODULE_HEADER})
+
+# Keep newly added scene entry points explicit for Windows generators whose
+# CONFIGURE_DEPENDS glob cache may not refresh correctly under non-ASCII paths.
+list(APPEND GAME_SOURCE Classes/Scenes/BattleResultScene.cpp)
+list(APPEND GAME_HEADER Classes/Scenes/BattleResultScene.h)
+list(APPEND GAME_SOURCE
+    Classes/Adventure/RunState.cpp
+    Classes/Adventure/ChapterAdventure.cpp
+    Classes/Adventure/MultiplayerRunCoordinator.cpp
+    Classes/Network/AdventureActionCodec.cpp
+    Classes/Network/AdventureProtocolHandler.cpp
+    Classes/Network/AdventureSessionController.cpp
+    Classes/Network/AdventureStateCodec.cpp
+)
+list(APPEND GAME_HEADER
+    Classes/Adventure/RunState.h
+    Classes/Adventure/ChapterAdventure.h
+    Classes/Adventure/MultiplayerRunCoordinator.h
+    Classes/Network/AdventureActionCodec.h
+    Classes/Network/AdventureProtocolHandler.h
+    Classes/Network/AdventureSessionController.h
+    Classes/Network/AdventureStateCodec.h
+)
+list(REMOVE_DUPLICATES GAME_SOURCE)
+list(REMOVE_DUPLICATES GAME_HEADER)
 
 # ==================================================
 # 不同平台的入口文件
@@ -363,6 +386,31 @@ if(BUILD_TESTING)
     endif()
 
     add_test(NAME BattleSessionControllerTests COMMAND BattleSessionControllerTests)
+
+    add_executable(NetworkRunIntegrationTests
+        Tests/Adventure/NetworkRunIntegrationTests.cpp
+        Classes/Adventure/ChapterAdventure.cpp
+        Classes/Adventure/MultiplayerRunCoordinator.cpp
+        Classes/Adventure/RunState.cpp
+        Classes/Network/AdventureActionCodec.cpp
+        Classes/Network/AdventureProtocolHandler.cpp
+        Classes/Network/AdventureStateCodec.cpp
+        Classes/Network/NetworkMessage.cpp
+        Classes/Content/BanditBehavior.cpp
+        Classes/Content/BanditLeaderBehavior.cpp
+        Classes/Content/GameContentProvider.cpp
+        Classes/Content/PoisonArcherBehavior.cpp
+        Classes/Core/BattleEngine.cpp
+        Classes/Core/BattleEventManager.cpp
+        Classes/Core/EffectResolver.cpp
+        Classes/Core/TurnManager.cpp
+    )
+    target_include_directories(NetworkRunIntegrationTests
+        PRIVATE Classes
+        PRIVATE ${COCOS2DX_ROOT_PATH}/external
+    )
+    target_compile_features(NetworkRunIntegrationTests PRIVATE cxx_std_17)
+    add_test(NAME NetworkRunIntegrationTests COMMAND NetworkRunIntegrationTests)
 endif()
 
 if(APPLE)
