@@ -1,6 +1,7 @@
 #include "Scenes/ModeSelectScene.h"
 
 #include "Scenes/MainMenuScene.h"
+#include "Scenes/BattlePrototypeScene.h"
 #include "Scenes/RoomScene.h"
 
 
@@ -46,7 +47,7 @@ bool ModeSelectScene::init()
 
     auto single = makeItem(
         "SINGLE PLAYER",
-        CC_CALLBACK_1(ModeSelectScene::showSinglePlayerNotice, this)
+        CC_CALLBACK_1(ModeSelectScene::openSinglePlayer, this)
     );
     auto multiplayer = makeItem(
         "MULTIPLAYER ROOM",
@@ -65,20 +66,13 @@ bool ModeSelectScene::init()
     menu->setPosition(Vec2::ZERO);
     addChild(menu);
 
-    noticeLabel = Label::createWithTTF("", FontPath, 12);
-    noticeLabel->setTextColor(Color4B(245, 190, 90, 255));
-    noticeLabel->setDimensions(size.width - 50.0f, 42.0f);
-    noticeLabel->setAlignment(TextHAlignment::CENTER, TextVAlignment::CENTER);
-    noticeLabel->setPosition(centerX, origin.y + 82.0f);
-    addChild(noticeLabel);
-
     return true;
 }
 
-void ModeSelectScene::showSinglePlayerNotice(Ref*)
+void ModeSelectScene::openSinglePlayer(Ref*)
 {
-    noticeLabel->setString(
-        "Single-player adventure will be connected by the adventure module."
+    Director::getInstance()->replaceScene(
+        TransitionFade::create(0.2f, BattlePrototypeScene::create())
     );
 }
 

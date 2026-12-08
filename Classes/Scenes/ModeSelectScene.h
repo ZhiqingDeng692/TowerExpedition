@@ -12,9 +12,7 @@ public:
     CREATE_FUNC(ModeSelectScene);
 
 private:
-    void showSinglePlayerNotice(cocos2d::Ref* sender);
+    void openSinglePlayer(cocos2d::Ref* sender);
     void openMultiplayer(cocos2d::Ref* sender);
     void goBack(cocos2d::Ref* sender);
-
-    cocos2d::Label* noticeLabel{nullptr};
 };

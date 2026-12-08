@@ -1,4 +1,5 @@
 ﻿#include "Scenes/BattlePrototypeScene.h"
+#include "Scenes/ModeSelectScene.h"
 
 #include "Adventure/DemoAdventure.h"
 #include "Adventure/ChapterAdventure.h"
@@ -56,6 +57,10 @@ void outline(Node* parent, float w, float h, const Color3B& color) {
     auto lines = DrawNode::create();
     lines->drawRect(Vec2(1, 1), Vec2(w - 1, h - 1), Color4F(Color4B(color)));
     parent->addChild(lines, 3);
+}
+
+void returnToModeMenu() {
+    Director::getInstance()->replaceScene(TransitionFade::create(0.2f, ModeSelectScene::createScene()));
 }
 
 void button(Node* parent, const Rect& rect, const std::string& title,
@@ -246,7 +251,7 @@ void BattlePrototypeScene::render() {
             message_ = u8"请选择一条练习路线。";
             render();
         });
-        button(canvas_, Rect(490, 96, 300, 48), u8"退出游戏", true, []() { Director::getInstance()->end(); });
+        button(canvas_, Rect(490, 96, 300, 48), u8"返回模式选择", true, returnToModeMenu);
         layoutCanvas();
         return;
     }
@@ -621,7 +626,8 @@ void BattlePrototypeScene::renderResult() {
     label(result, won ? u8"冒险完成！" : u8"这次冒险结束了", 220, 310, 32, won ? kMint : kRed);
     label(result, won ? u8"你已走完本章路线。" : u8"休息一下，再选一条路线重新出发吧。",
         160, 128, 22, kMuted);
-    button(result, Rect(260, 38, 320, 50), u8"重新开始一次冒险", true, [this]() { resetDemo(); }, true);
+    button(result, Rect(125, 38, 244, 50), u8"返回模式选择", true, returnToModeMenu);
+    button(result, Rect(395, 38, 320, 50), u8"重新开始一次冒险", true, [this]() { resetDemo(); }, true);
 }
 
 void BattlePrototypeScene::enterNode(const std::string& nodeId) {
