@@ -9,6 +9,18 @@ std::unique_ptr<RunState> createChapterRun(const CharacterId& character,
     std::shared_ptr<const IBattleContentProvider> content) {
     const auto* role = content ? content->findCharacter(character) : nullptr;
     if (!role) throw std::invalid_argument("Missing chapter character");
+    PlayerState player("player-one", character, role->getMaxHp(), role->getMaxHp(), 0, 0,
+        role->getMaxEnergy(), role->getMaxEnergy(), role->getStartingDeck(),
+        {"relic_supply_pack"}, {}, {}, {}, {});
+    return createChapterRun(player, std::move(content));
+}
+
+std::unique_ptr<RunState> createChapterRun(const PlayerState& initialPlayer,
+    std::shared_ptr<const IBattleContentProvider> content) {
+    const CharacterId& character = initialPlayer.getCharacterId();
+    const auto* role = content ? content->findCharacter(character) : nullptr;
+    if (!role || initialPlayer.getPlayerId().empty() || initialPlayer.getHp() <= 0)
+        throw std::invalid_argument("Missing chapter player or character");
 
     std::vector<CardId> pool;
     if (character == "character_warrior") {
@@ -20,8 +32,6 @@ std::unique_ptr<RunState> createChapterRun(const CharacterId& character,
     } else {
         throw std::invalid_argument("No chapter reward pool for character");
     }
-    PlayerState player("player-one", character, role->getMaxHp(), role->getMaxHp(), 0, 0,
-        role->getMaxEnergy(), role->getMaxEnergy(), role->getStartingDeck(), {"relic_supply_pack"}, {}, {}, {}, {});
     const CardId upgrade = character == "character_warrior" ? "card_heavy_slash" : "card_piercing_poison_arrow";
     const EnemyConfig bandit("bandit", "enemy_bandit"), archer("archer", "enemy_poison_archer");
     const EnemyConfig leader("leader", "enemy_bandit_leader");
@@ -55,7 +65,8 @@ std::unique_ptr<RunState> createChapterRun(const CharacterId& character,
     stop(6, 1, "lastfire", NodeKind::Campfire, {"fort"});
     stop(6, 3, "outpost", NodeKind::Shop, {"fort"});
     battle(7, 2, "fort", u8"山寨首领", {}, {leader});
-    return std::unique_ptr<RunState>(new RunState({player}, nodes, pool, content));
+    return std::unique_ptr<RunState>(new RunState({initialPlayer}, nodes, pool, content));
 }
 }
 }
+

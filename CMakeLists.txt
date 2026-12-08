@@ -3,7 +3,7 @@
 # Copyright (c) 2013-2014 cocos2d-x.org
 # Copyright (c) 2015-2017 Chukong Technologies Inc.
 #
-# http://cocos2d-x.org
+# http://www.cocos2d-x.org
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -30,13 +30,10 @@ set(APP_NAME TowerExpedition)
 
 project(${APP_NAME})
 
-# ==================================================
-# UTF-8 编码设置
-# ==================================================
-
-# MSVC 使用 UTF-8 编译游戏项目源代码
+# Store Debug symbols in object files. This avoids MSVC's external PDB server,
+# which can become version-mismatched after a Visual Studio toolset update.
 if(MSVC)
-    add_compile_options(/utf-8)
+    add_compile_options(/utf-8 $<$<CONFIG:Debug>:/Z7>)
 endif()
 
 if(XCODE)
@@ -92,7 +89,6 @@ list(APPEND GAME_HEADER
 # ==================================================
 
 file(GLOB_RECURSE GAME_MODULE_SOURCE
-    CONFIGURE_DEPENDS
     Classes/Core/*.cpp
     Classes/Content/*.cpp
     Classes/Adventure/*.cpp
@@ -104,7 +100,6 @@ file(GLOB_RECURSE GAME_MODULE_SOURCE
 
 # 自动收集四人开发模块的头文件
 file(GLOB_RECURSE GAME_MODULE_HEADER
-    CONFIGURE_DEPENDS
     Classes/Core/*.h
     Classes/Content/*.h
     Classes/Adventure/*.h
@@ -116,6 +111,31 @@ file(GLOB_RECURSE GAME_MODULE_HEADER
 
 list(APPEND GAME_SOURCE ${GAME_MODULE_SOURCE})
 list(APPEND GAME_HEADER ${GAME_MODULE_HEADER})
+
+# Keep newly added scene entry points explicit for Windows generators whose
+# CONFIGURE_DEPENDS glob cache may not refresh correctly under non-ASCII paths.
+list(APPEND GAME_SOURCE Classes/Scenes/BattleResultScene.cpp)
+list(APPEND GAME_HEADER Classes/Scenes/BattleResultScene.h)
+list(APPEND GAME_SOURCE
+    Classes/Adventure/RunState.cpp
+    Classes/Adventure/ChapterAdventure.cpp
+    Classes/Adventure/MultiplayerRunCoordinator.cpp
+    Classes/Network/AdventureActionCodec.cpp
+    Classes/Network/AdventureProtocolHandler.cpp
+    Classes/Network/AdventureSessionController.cpp
+    Classes/Network/AdventureStateCodec.cpp
+)
+list(APPEND GAME_HEADER
+    Classes/Adventure/RunState.h
+    Classes/Adventure/ChapterAdventure.h
+    Classes/Adventure/MultiplayerRunCoordinator.h
+    Classes/Network/AdventureActionCodec.h
+    Classes/Network/AdventureProtocolHandler.h
+    Classes/Network/AdventureSessionController.h
+    Classes/Network/AdventureStateCodec.h
+)
+list(REMOVE_DUPLICATES GAME_SOURCE)
+list(REMOVE_DUPLICATES GAME_HEADER)
 
 # ==================================================
 # 不同平台的入口文件
@@ -201,17 +221,7 @@ set(all_code_files
 
 if(NOT ANDROID)
 
-    add_executable(${APP_NAME} ${all_code_files}
-        "Classes/Common/BattleTypes.h"
-        "Classes/Common/BattleConfig.h"
-        "Classes/Common/BattleState.h"
-        "Classes/Common/ActionResult.h"
-        "Classes/Common/IBattleController.h"
-        "Classes/Common/BattleEvents.h"
-        "Classes/Common/IBattleContentProvider.h"
-        "Classes/Common/EnemyIntent.h"
-        "Classes/Common/IEnemyBehavior.h"
-     "Classes/Core/BattleEventManager.h" "Classes/Core/BattleEventManager.cpp")
+    add_executable(${APP_NAME} ${all_code_files} "Classes/Common/BattleTypes.h" "Classes/Common/BattleConfig.h" "Classes/Common/BattleState.h" "Classes/Common/ActionResult.h" "Classes/Common/IBattleController.h" "Classes/Common/BattleEvents.h" "Classes/Common/IBattleContentProvider.h" "Classes/Common/EnemyIntent.h" "Classes/Common/IEnemyBehavior.h")
 
 else()
 
@@ -240,14 +250,7 @@ target_include_directories(${APP_NAME}
     PRIVATE ${COCOS2DX_ROOT_PATH}/cocos/audio/include/
 )
 
-# ==================================================
-# UTF-8 编译选项
-# ==================================================
-
-# 确保游戏项目的 C++ 源文件使用 UTF-8 编码
-if(MSVC)
-    target_compile_options(${APP_NAME} PRIVATE /utf-8)
-endif()
+target_compile_features(${APP_NAME} PRIVATE cxx_std_17)
 
 # ==================================================
 # 游戏资源和平台配置
@@ -270,7 +273,10 @@ if(BUILD_TESTING)
         Classes/Network/TcpSocket.cpp
     )
 
-    target_include_directories(NetworkProtocolTests PRIVATE Classes)
+    target_include_directories(NetworkProtocolTests
+        PRIVATE Classes
+        PRIVATE ${COCOS2DX_ROOT_PATH}/external
+    )
     target_compile_features(NetworkProtocolTests PRIVATE cxx_std_17)
 
     if(WIN32)
@@ -278,6 +284,133 @@ if(BUILD_TESTING)
     endif()
 
     add_test(NAME NetworkProtocolTests COMMAND NetworkProtocolTests)
+
+    add_executable(RoomManagerTests
+        Tests/Network/RoomManagerTests.cpp
+        Classes/Network/RoomManager.cpp
+        Classes/Network/RoomState.cpp
+    )
+
+    target_include_directories(RoomManagerTests PRIVATE Classes)
+    target_compile_features(RoomManagerTests PRIVATE cxx_std_17)
+
+    add_test(NAME RoomManagerTests COMMAND RoomManagerTests)
+
+    add_executable(RoomProtocolHandlerTests
+        Tests/Network/RoomProtocolHandlerTests.cpp
+        Classes/Network/NetworkMessage.cpp
+        Classes/Network/RoomManager.cpp
+        Classes/Network/RoomProtocolHandler.cpp
+        Classes/Network/RoomState.cpp
+        Classes/Network/RoomStateCodec.cpp
+    )
+
+    target_include_directories(RoomProtocolHandlerTests
+        PRIVATE Classes
+        PRIVATE ${COCOS2DX_ROOT_PATH}/external
+    )
+    target_compile_features(RoomProtocolHandlerTests PRIVATE cxx_std_17)
+
+    add_test(NAME RoomProtocolHandlerTests COMMAND RoomProtocolHandlerTests)
+
+    add_executable(RoomSessionControllerTests
+        Tests/Network/RoomSessionControllerTests.cpp
+        Classes/Network/NetworkManager.cpp
+        Classes/Network/NetworkMessage.cpp
+        Classes/Network/PacketCodec.cpp
+        Classes/Network/RoomManager.cpp
+        Classes/Network/RoomProtocolHandler.cpp
+        Classes/Network/RoomSessionController.cpp
+        Classes/Network/RoomState.cpp
+        Classes/Network/RoomStateCodec.cpp
+        Classes/Network/TcpSocket.cpp
+    )
+
+    target_include_directories(RoomSessionControllerTests
+        PRIVATE Classes
+        PRIVATE ${COCOS2DX_ROOT_PATH}/external
+    )
+    target_compile_features(RoomSessionControllerTests PRIVATE cxx_std_17)
+
+    if(WIN32)
+        target_link_libraries(RoomSessionControllerTests PRIVATE ws2_32)
+    endif()
+
+    add_test(NAME RoomSessionControllerTests COMMAND RoomSessionControllerTests)
+
+    add_executable(BattleProtocolTests
+        Tests/Network/BattleProtocolTests.cpp
+        Classes/Content/BanditBehavior.cpp
+        Classes/Content/BanditLeaderBehavior.cpp
+        Classes/Content/GameContentProvider.cpp
+        Classes/Content/PoisonArcherBehavior.cpp
+        Classes/Core/BattleEngine.cpp
+        Classes/Core/BattleEventManager.cpp
+        Classes/Core/EffectResolver.cpp
+        Classes/Core/TurnManager.cpp
+        Classes/Network/BattleActionCodec.cpp
+        Classes/Network/BattleProtocolHandler.cpp
+        Classes/Network/BattleSnapshotStore.cpp
+        Classes/Network/BattleStateCodec.cpp
+        Classes/Network/NetworkMessage.cpp
+    )
+
+    target_include_directories(BattleProtocolTests
+        PRIVATE Classes
+        PRIVATE ${COCOS2DX_ROOT_PATH}/external
+    )
+    target_compile_features(BattleProtocolTests PRIVATE cxx_std_17)
+
+    add_test(NAME BattleProtocolTests COMMAND BattleProtocolTests)
+
+    add_executable(BattleSessionControllerTests
+        Tests/Network/BattleSessionControllerTests.cpp
+        Classes/Network/BattleActionCodec.cpp
+        Classes/Network/BattleProtocolHandler.cpp
+        Classes/Network/BattleSessionController.cpp
+        Classes/Network/BattleSnapshotStore.cpp
+        Classes/Network/BattleStateCodec.cpp
+        Classes/Network/NetworkManager.cpp
+        Classes/Network/NetworkMessage.cpp
+        Classes/Network/PacketCodec.cpp
+        Classes/Network/TcpSocket.cpp
+    )
+
+    target_include_directories(BattleSessionControllerTests
+        PRIVATE Classes
+        PRIVATE ${COCOS2DX_ROOT_PATH}/external
+    )
+    target_compile_features(BattleSessionControllerTests PRIVATE cxx_std_17)
+    if(WIN32)
+        target_link_libraries(BattleSessionControllerTests PRIVATE ws2_32)
+    endif()
+
+    add_test(NAME BattleSessionControllerTests COMMAND BattleSessionControllerTests)
+
+    add_executable(NetworkRunIntegrationTests
+        Tests/Adventure/NetworkRunIntegrationTests.cpp
+        Classes/Adventure/ChapterAdventure.cpp
+        Classes/Adventure/MultiplayerRunCoordinator.cpp
+        Classes/Adventure/RunState.cpp
+        Classes/Network/AdventureActionCodec.cpp
+        Classes/Network/AdventureProtocolHandler.cpp
+        Classes/Network/AdventureStateCodec.cpp
+        Classes/Network/NetworkMessage.cpp
+        Classes/Content/BanditBehavior.cpp
+        Classes/Content/BanditLeaderBehavior.cpp
+        Classes/Content/GameContentProvider.cpp
+        Classes/Content/PoisonArcherBehavior.cpp
+        Classes/Core/BattleEngine.cpp
+        Classes/Core/BattleEventManager.cpp
+        Classes/Core/EffectResolver.cpp
+        Classes/Core/TurnManager.cpp
+    )
+    target_include_directories(NetworkRunIntegrationTests
+        PRIVATE Classes
+        PRIVATE ${COCOS2DX_ROOT_PATH}/external
+    )
+    target_compile_features(NetworkRunIntegrationTests PRIVATE cxx_std_17)
+    add_test(NAME NetworkRunIntegrationTests COMMAND NetworkRunIntegrationTests)
 endif()
 
 if(APPLE)

@@ -23,7 +23,7 @@
  ****************************************************************************/
 
 #include "AppDelegate.h"
-#include "Scenes/BattlePrototypeScene.h"
+#include "Scenes/MainMenuScene.h"
 
 // #define USE_AUDIO_ENGINE 1
 
@@ -91,7 +91,7 @@ bool AppDelegate::applicationDidFinishLaunching() {
     register_all_packages();
 
     // create a scene. it's an autorelease object
-    auto scene = BattlePrototypeScene::create();
+    auto scene = MainMenuScene::createScene();
 
     // run
     director->runWithScene(scene);

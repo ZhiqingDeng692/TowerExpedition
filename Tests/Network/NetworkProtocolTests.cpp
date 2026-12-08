@@ -68,6 +68,119 @@ void testNetworkMessageValidation()
         ).isValid(),
         "state snapshot with a version and payload should be valid"
     );
+    expect(
+        NetworkMessage(NetworkMessageType::RewardChoice, "player_1", "choice", 43).isValid(),
+        "reward choice should require a request ID and payload"
+    );
+    expect(
+        NetworkMessage(NetworkMessageType::AdventureSnapshot, "host", "progress", 0, 18).isValid(),
+        "adventure snapshot should require a version and payload"
+    );
+    expect(
+        NetworkMessage(
+            NetworkMessageType::SelectCharacter,
+            "player_1",
+            "ironclad"
+        ).isValid(),
+        "character selection should require a character payload"
+    );
+    expect(
+        !NetworkMessage(NetworkMessageType::RoomState, "host", "state").isValid(),
+        "room state without a version should be rejected"
+    );
+}
+
+void testNetworkMessageSerialization()
+{
+    const NetworkMessage original(
+        NetworkMessageType::PlayerAction,
+        "player_2",
+        "{\"cardId\":\"strike\\n1\",\"targetId\":\"enemy_1\"}",
+        42,
+        17
+    );
+
+    const std::string encoded = original.serialize();
+    std::string error;
+    const auto decoded = NetworkMessage::deserialize(encoded, error);
+    expect(decoded.has_value(), "serialized message should deserialize: " + error);
+    if (decoded.has_value())
+    {
+        expect(decoded->getType() == original.getType(), "message type should round-trip");
+        expect(decoded->getRequestId() == 42, "request ID should round-trip");
+        expect(decoded->getPlayerId() == "player_2", "player ID should round-trip");
+        expect(decoded->getStateVersion() == 17, "state version should round-trip");
+        expect(decoded->getPayload() == original.getPayload(), "payload should round-trip");
+    }
+
+    const NetworkMessage selection(
+        NetworkMessageType::SelectCharacter,
+        "player_1",
+        "ironclad"
+    );
+    const auto decodedSelection = NetworkMessage::deserialize(selection.serialize(), error);
+    expect(
+        decodedSelection.has_value() &&
+            decodedSelection->getType() == NetworkMessageType::SelectCharacter,
+        "select-character message should round-trip"
+    );
+
+    const NetworkMessage adventure(
+        NetworkMessageType::SelectAdventureNode, "host", R"({"nodeId":"ridge"})", 44);
+    const auto decodedAdventure = NetworkMessage::deserialize(adventure.serialize(), error);
+    expect(decodedAdventure &&
+        decodedAdventure->getType() == NetworkMessageType::SelectAdventureNode &&
+        decodedAdventure->getRequestId() == 44,
+        "adventure node selection should round-trip"
+    );
+}
+
+void testInvalidSerializedMessages()
+{
+    std::string error;
+    expect(
+        !NetworkMessage::deserialize("{not-json", error).has_value() && !error.empty(),
+        "malformed JSON should be rejected with an error"
+    );
+    expect(
+        !NetworkMessage::deserialize(
+            R"({"type":"READY","requestId":0,"playerId":"player_1","stateVersion":0})",
+            error
+        ).has_value(),
+        "message with a missing payload field should be rejected"
+    );
+    expect(
+        !NetworkMessage::deserialize(
+            R"({"type":"READY","requestId":"0","playerId":"player_1","stateVersion":0,"payload":""})",
+            error
+        ).has_value(),
+        "message with the wrong request ID type should be rejected"
+    );
+    expect(
+        !NetworkMessage::deserialize(
+            R"({"type":"NOT_A_MESSAGE","requestId":0,"playerId":"player_1","stateVersion":0,"payload":""})",
+            error
+        ).has_value(),
+        "unknown message type should be rejected"
+    );
+    expect(
+        !NetworkMessage::deserialize(
+            R"({"type":"PLAYER_ACTION","requestId":0,"playerId":"player_1","stateVersion":0,"payload":"play-card"})",
+            error
+        ).has_value(),
+        "semantically invalid message should be rejected"
+    );
+
+    bool threw = false;
+    try
+    {
+        NetworkMessage(NetworkMessageType::Ready, "").serialize();
+    }
+    catch (const std::invalid_argument&)
+    {
+        threw = true;
+    }
+    expect(threw, "serializing an invalid message should throw");
 }
 
 void testPacketEncoding()
@@ -333,6 +446,8 @@ void testNetworkManagerLoopback()
 int main()
 {
     testNetworkMessageValidation();
+    testNetworkMessageSerialization();
+    testInvalidSerializedMessages();
     testPacketEncoding();
     testSplitPacket();
     testCombinedPackets();

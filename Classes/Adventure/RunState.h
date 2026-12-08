@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "Common/IBattleContentProvider.h"
 #include "Common/BattleConfig.h"
@@ -80,3 +80,4 @@ private:
 
 }  // namespace adventure
 }  // namespace tower
+

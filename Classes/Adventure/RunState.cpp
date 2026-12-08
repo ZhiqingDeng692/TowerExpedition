@@ -1,4 +1,4 @@
-﻿#include "Adventure/RunState.h"
+#include "Adventure/RunState.h"
 
 #include <algorithm>
 #include <atomic>
@@ -216,3 +216,4 @@ RunFeedback RunState::skipReward(const std::string& offerId) {
 
 }  // namespace adventure
 }  // namespace tower
+
