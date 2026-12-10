@@ -10,12 +10,8 @@ namespace tower {
 namespace adventure {
 
 // C owns this single-player, in-memory adventure state. No Cocos or battle rules.
-enum class RunPhase { Map, Battle, Reward, Campfire, Victory, Defeat };
+enum class RunPhase { Map, Battle, Reward, Victory, Defeat };
 enum class NodeStatus { Locked, Available, InProgress, Completed, Skipped };
-
-enum class NodeKind { Battle, Shop, Campfire };
-
-enum class CampAction { Rest, Upgrade, Remove, Leave };
 
 struct MapNode {
     std::string id;
@@ -25,10 +21,6 @@ struct MapNode {
     BattleConfig battle;
     NodeStatus status = NodeStatus::Locked;
     RelicId relicReward{};
-    int supplyPercent = 0;
-    NodeKind kind = NodeKind::Battle;
-    int coinReward = 0;
-    CardId forgedCard{};
     int floor = 0;
     int lane = 0;
 };
@@ -54,9 +46,6 @@ public:
     const MapNode* currentNode() const;
     const RewardOffer& reward() const { return reward_; }
     int completedCount() const;
-    RunFeedback useCampfire(CampAction action, const CardId& card = {});
-    int coins() const { return coins_; }
-    static constexpr int shopPrice() { return 10; }
     RunFeedback enterNode(const std::string& nodeId);
     RunFeedback finishBattle(const BattleState& snapshot);
     // offerId guards delayed or duplicate clicks, including clicks from a previous run.
@@ -66,7 +55,6 @@ public:
 private:
     void completeNode();
     void openOffer();
-    int coins_ = 0;
     RunFeedback consumeReward(const std::string& offerId, const CardId* cardId);
     std::shared_ptr<const IBattleContentProvider> content_;
     std::vector<PlayerState> players_;

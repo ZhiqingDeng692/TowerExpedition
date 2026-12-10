@@ -73,48 +73,27 @@ void checkChapter(const CharacterId& role, const std::string& firstNode, int hp)
     for (const auto& id : first.cards) assert(content->findCard(id));
     assert(run->skipReward(first.id).accepted);
     assert(run->players().front().getRelics().back() == "relic_guard_badge");
-    assert(!run->enterNode("pass").accepted && run->coins() == 10);
-    assert(run->enterNode("shop").accepted);
-    const auto shop = run->reward();
-    const bool buy = role == "character_ranger";
-    assert(buy ? run->chooseReward(shop.id, shop.cards.front()).accepted : run->skipReward(shop.id).accepted);
-    assert(!run->chooseReward(shop.id, shop.cards.front()).accepted);
-    assert(run->coins() == (buy ? 0 : 10));
-    assert(run->enterNode("pass").accepted && run->currentNode()->battle.getEnemies().size() == 2);
+    assert(!run->enterNode("fort").accepted);
+    assert(run->enterNode(firstNode == "path" ? "pass" : "ravine").accepted);
+    assert(run->currentNode()->battle.getEnemies().size() == 2);
     const int remaining = role == "character_warrior" ? 20 : hp - 1;
     assert(run->finishBattle(wonAtHp(run->players().front(), remaining)).accepted);
     const auto second = run->reward();
     assert(run->chooseReward(second.id, second.cards.front()).accepted);
     assert(!run->skipReward(second.id).accepted);
     const auto& player = run->players().front();
-    assert(player.getDeck().size() == (buy ? 12 : 11) && player.getDeck().back() == second.cards.front());
+    assert(player.getDeck().size() == 11 && player.getDeck().back() == second.cards.front());
     assert(player.getRelics().size() == 3 && player.getRelics().back() == "relic_poison_device");
     assert(player.getHp() == remaining && !run->enterNode("fort").accepted);
-    assert(run->enterNode("camp").accepted && run->phase() == RunPhase::Campfire);
-    if (buy) {
-        const auto oldDeck = player.getDeck();
-        assert(run->useCampfire(CampAction::Upgrade).accepted);
-        assert(player.getDeck().size() == oldDeck.size());
-        assert(std::count(player.getDeck().begin(), player.getDeck().end(), "card_piercing_poison_arrow") ==
-            std::count(oldDeck.begin(), oldDeck.end(), "card_piercing_poison_arrow") + 1);
-        assert(player.getHp() == remaining);
-    } else {
-        assert(run->useCampfire(CampAction::Rest).accepted);
-        assert(player.getHp() == 44);
-    }
-    assert(!run->useCampfire(CampAction::Upgrade).accepted);
     assert(!run->enterNode("east").accepted && run->enterNode("woods").accepted);
-    assert(run->finishBattle(wonAtHp(player, 15)).accepted);
+    assert(run->finishBattle(wonAtHp(run->players().front(), 15)).accepted);
     assert(run->skipReward(run->reward().id).accepted);
-    assert(run->enterNode("lastfire").accepted);
-    const auto count = player.getDeck().size();
-    assert(!run->useCampfire(CampAction::Remove, "missing").accepted);
-    assert(buy ? run->useCampfire(CampAction::Remove, "card_defend").accepted :
-                 run->useCampfire(CampAction::Leave).accepted);
-    assert(player.getDeck().size() == count - (buy ? 1 : 0));
+    assert(run->players().front().getDeck().size() == 11);
+    assert(run->players().front().getHp() == 15);
     assert(run->enterNode("fort").accepted);
     assert(run->currentNode()->battle.getEnemies().front().getEnemyTypeId() == "enemy_bandit_leader");
-    assert(run->finishBattle(wonAtHp(player, 1)).accepted && run->phase() == RunPhase::Victory);
+    assert(run->finishBattle(wonAtHp(run->players().front(), 1)).accepted && run->phase() == RunPhase::Victory);
+    assert(run->completedCount() == 4);
 }
 
 int main() {

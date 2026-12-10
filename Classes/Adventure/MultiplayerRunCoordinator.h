@@ -39,6 +39,7 @@ public:
     );
     bool rewardsSettled() const;
     std::vector<std::string> availableNodeIds() const;
+    std::string nodeTitle(const std::string& nodeId) const;
     bool isBattleNode(const std::string& nodeId) const;
     RunFeedback enterNode(const std::string& nodeId);
     const BattleConfig* currentBattleConfig() const;

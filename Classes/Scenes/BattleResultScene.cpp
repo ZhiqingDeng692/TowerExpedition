@@ -7,27 +7,11 @@
 #include <new>
 #include <utility>
 
+#include "UI/BattleUI/MenuArt.h"
+#include "UI/BattleUI/RewardCard.h"
+
 USING_NS_CC;
-
-namespace
-{
-constexpr const char* FontPath = "fonts/arial.ttf";
-
-std::string playerResultLine(const PlayerState& player, const std::string& localPlayerId)
-{
-    const bool local = player.getPlayerId() == localPlayerId;
-    return (local ? "YOU  " : "ALLY  ") + player.getPlayerId() +
-        "  |  HP " + std::to_string(player.getHp()) + "/" +
-        std::to_string(player.getMaxHp()) + "  |  Cards " +
-        (local ? std::to_string(player.getDeck().size()) : "hidden");
-}
-
-std::string shortName(const std::string& id)
-{
-    const auto separator = id.find('_');
-    return separator == std::string::npos ? id : id.substr(separator + 1);
-}
-}
+using namespace menuArt;
 
 Scene* BattleResultScene::createScene(
     const BattleState& finalState,
@@ -80,45 +64,31 @@ bool BattleResultScene::initWithResult(
     }
     else session = std::make_unique<AdventureSessionController>(*network, localPlayerId);
 
-    const Size size = Director::getInstance()->getVisibleSize();
-    const Vec2 origin = Director::getInstance()->getVisibleOrigin();
-    const float centerX = origin.x + size.width * 0.5f;
-    addChild(LayerColor::create(Color4B(18, 23, 32, 255)));
-    auto header = LayerColor::create(victory
-        ? Color4B(38, 112, 78, 255) : Color4B(132, 48, 55, 255), size.width, 82);
-    header->setPosition(origin.x, origin.y + size.height - 82);
-    addChild(header);
-    auto title = Label::createWithTTF(victory ? "VICTORY" : "DEFEAT", FontPath, 34);
-    title->setPosition(centerX, origin.y + size.height - 43);
-    addChild(title);
-    auto round = Label::createWithTTF(
-        "Battle completed in round " + std::to_string(finalState.getRound()), FontPath, 13);
-    round->setPosition(centerX, origin.y + size.height - 101);
-    addChild(round);
-
-    float y = origin.y + size.height - 138;
+    landscape(this);
+    centered(this, victory ? u8"战斗胜利" : u8"战斗失败", Rect(300, 635, 680, 74),
+             44, victory ? kMint : kRed);
+    centered(this, u8"双人冒险   /   第 " + std::to_string(finalState.getRound()) + u8" 回合",
+             Rect(320, 593, 640, 42), 19, kMuted);
     for (const auto& player : finalState.getPlayers())
     {
-        auto summary = Label::createWithTTF(playerResultLine(player, localPlayerId), FontPath, 11);
-        summary->setPosition(centerX, y);
-        addChild(summary);
-        y -= 32.0f;
+        const bool local = player.getPlayerId() == localPlayerId;
+        auto card = panel(this, Rect(local ? 130.f : 655.f, 467, 495, 116), kPanel);
+        const auto* role = content.findCharacter(player.getCharacterId());
+        playerActor(card, Vec2(66, 58), player.getCharacterId(), 90, player.getHp() > 0);
+        const std::string name = role ? role->getName() : player.getCharacterId();
+        auto title = label(card, name + (local ? u8"（你） " : u8"（队友） ") + player.getPlayerId(),
+                           134, 102, 21, kText, Size(344, 32));
+        title->setOverflow(Label::Overflow::SHRINK);
+        healthBar(card, 134, 54, 332, player.getHp(), player.getMaxHp());
+        label(card, u8"生命 " + std::to_string(player.getHp()) + " / " +
+              std::to_string(player.getMaxHp()), 134, 43, 18, kMuted);
+        if (local) label(card, u8"本场牌组 " + std::to_string(player.getDeck().size()) + u8" 张",
+                         332, 43, 17, kMuted);
     }
-
-    rewardNotice = Label::createWithTTF(
-        victory ? "Synchronizing rewards..." : "The expedition has ended.", FontPath, 11);
-    rewardNotice->setDimensions(size.width - 40, 45);
-    rewardNotice->setAlignment(TextHAlignment::CENTER, TextVAlignment::CENTER);
-    rewardNotice->setPosition(centerX, origin.y + 102);
-    addChild(rewardNotice);
-
-    auto leave = MenuItemLabel::create(
-        Label::createWithTTF("LEAVE EXPEDITION", FontPath, 11),
-        CC_CALLBACK_1(BattleResultScene::returnToModeMenu, this));
-    leave->setPosition(centerX, origin.y + 22);
-    auto leaveMenu = Menu::create(leave, nullptr);
-    leaveMenu->setPosition(Vec2::ZERO);
-    addChild(leaveMenu);
+    rewardNotice = centered(this, "", Rect(80, 395, 1120, 70), 23, kMint);
+    actions = Node::create();
+    addChild(actions);
+    actionButton(this, Rect(54, 31, 200, 50), u8"离开冒险", [this]() { returnToModeMenu(nullptr); });
 
     renderAdventureState();
     scheduleUpdate();
@@ -127,29 +97,32 @@ bool BattleResultScene::initWithResult(
 
 void BattleResultScene::update(float)
 {
-    if (!session || transitioning) return;
+    if (!session || !network || transitioning) return;
     session->update();
     AdventureSessionEvent event;
-    while (session->pollEvent(event))
+    while (!transitioning && session->pollEvent(event))
     {
         switch (event.type)
         {
-        case AdventureSessionEventType::SnapshotUpdated: renderAdventureState(); break;
+        case AdventureSessionEventType::SnapshotUpdated:
+            if (session->getSnapshot()->rewardSettled) pending = false;
+            renderAdventureState();
+            break;
         case AdventureSessionEventType::ActionRejected:
-            rewardNotice->setString("Request rejected: " + event.detail);
-            rewardNotice->setTextColor(Color4B(240, 100, 100, 255));
-            if (actionMenu) actionMenu->setEnabled(true);
+        case AdventureSessionEventType::Error:
+            pending = false;
+            if (network->getState() != ConnectionState::Connected) disconnected = true;
+            renderAdventureState();
+            if (!disconnected && victory && session->getSnapshot() && !transitioning)
+            {
+                rewardNotice->setString(u8"操作未成功，请重新选择。");
+                rewardNotice->setTextColor(Color4B(kRed));
+            }
             break;
         case AdventureSessionEventType::PeerLeft:
         case AdventureSessionEventType::Disconnected:
-            rewardNotice->setString("Connection closed. Leave the expedition.");
-            rewardNotice->setTextColor(Color4B(240, 150, 95, 255));
-            if (actionMenu) actionMenu->setEnabled(false);
-            break;
-        case AdventureSessionEventType::Error:
-            rewardNotice->setString("Network error: " + event.detail);
-            rewardNotice->setTextColor(Color4B(240, 100, 100, 255));
-            if (actionMenu) actionMenu->setEnabled(true);
+            disconnected = true;
+            renderAdventureState();
             break;
         case AdventureSessionEventType::Connected: break;
         }
@@ -158,19 +131,22 @@ void BattleResultScene::update(float)
 
 void BattleResultScene::renderAdventureState()
 {
-    if (actionMenu)
-    {
-        actionMenu->removeFromParent();
-        actionMenu = nullptr;
-    }
+    actions->removeAllChildren();
+    rewardNotice->setTextColor(Color4B(kMint));
     if (!victory)
     {
-        rewardNotice->setString("The expedition has ended. Leave to try again.");
+        rewardNotice->setString(u8"本次冒险结束，返回模式选择后可以重新出发。");
         return;
     }
-    if (!session || !session->getSnapshot())
+    if (disconnected)
     {
-        rewardNotice->setString("Synchronizing rewards with the host...");
+        rewardNotice->setString(u8"队友已离开或连接已断开，请离开冒险。");
+        rewardNotice->setTextColor(Color4B(kRed));
+        return;
+    }
+    if (!session->getSnapshot() || pending)
+    {
+        rewardNotice->setString(u8"正在同步奖励…");
         return;
     }
     const auto& state = *session->getSnapshot();
@@ -179,77 +155,60 @@ void BattleResultScene::renderAdventureState()
         enterNextBattle();
         return;
     }
-
-    const Size size = Director::getInstance()->getVisibleSize();
-    const Vec2 origin = Director::getInstance()->getVisibleOrigin();
-    const float centerX = origin.x + size.width * 0.5f;
-    actionMenu = Menu::create();
-    actionMenu->setPosition(Vec2::ZERO);
-
     if (!state.rewardSettled)
     {
-        rewardNotice->setString("Choose one private card reward or skip.");
-        rewardNotice->setTextColor(Color4B(245, 210, 125, 255));
-        const float spacing = std::min(130.0f, (size.width - 40.0f) /
-            static_cast<float>(std::max<std::size_t>(state.rewardCards.size(), 1)));
-        const float startX = centerX - spacing * (state.rewardCards.size() - 1) * 0.5f;
-        for (std::size_t index = 0; index < state.rewardCards.size(); ++index)
+        rewardNotice->setString(u8"选择一张牌加入你的牌组，或跳过本次奖励");
+        const float first = 640.f - (static_cast<float>(state.rewardCards.size()) - 1.f) * 193.f - 174.f;
+        for (std::size_t i = 0; i < state.rewardCards.size(); ++i)
         {
-            const CardId cardId = state.rewardCards[index];
-            auto item = MenuItemLabel::create(
-                Label::createWithTTF(shortName(cardId), FontPath, 10),
-                [this, offerId = state.rewardOfferId, cardId](Ref*) {
-                    chooseReward(offerId, cardId);
+            const auto& id = state.rewardCards[i];
+            const auto* card = content.findCard(id);
+            if (!card) continue;
+            rewardCard(actions, Vec2(first + 386.f * static_cast<float>(i), 140), *card,
+                u8"选择并加入卡组", true, [this, offer = state.rewardOfferId, id]() {
+                    chooseReward(offer, id);
                 });
-            item->setPosition(startX + spacing * index, origin.y + 70);
-            actionMenu->addChild(item);
         }
-        auto skip = MenuItemLabel::create(Label::createWithTTF("SKIP", FontPath, 9),
-            [this, offerId = state.rewardOfferId](Ref*) { skipReward(offerId); });
-        skip->setPosition(centerX, origin.y + 47);
-        actionMenu->addChild(skip);
+        actionButton(actions, Rect(520, 31, 240, 50), u8"跳过这次奖励",
+            [this, offer = state.rewardOfferId]() { chooseReward(offer, std::nullopt); });
+        return;
     }
-    else if (!state.allRewardsSettled)
-    {
-        rewardNotice->setString("Reward settled. Waiting for the other player...");
-        rewardNotice->setTextColor(Color4B(120, 220, 170, 255));
-    }
+
+    rewardNotice->setString(rewardSummary.empty() ? u8"战斗已结算" : rewardSummary);
+    auto route = panel(actions, Rect(220, 176, 840, 190), kPanel);
+    if (!state.allRewardsSettled)
+        centered(route, u8"等待队友选择奖励…", Rect(0, 55, 840, 80), 25);
+    else if (state.availableNodeIds.empty())
+        centered(route, u8"山寨首领已被击败，双人冒险通关！", Rect(0, 55, 840, 80), 23);
     else if (!hosting)
-        rewardNotice->setString("Both rewards settled. Waiting for the host to choose the next battle...");
+        centered(route, u8"双方已完成选择，等待房主选择下一战。", Rect(0, 55, 840, 80), 23);
     else
     {
-        rewardNotice->setString("Both rewards settled. Choose the next battle.");
-        const float spacing = 120.0f;
-        const float startX = centerX - spacing * (state.availableNodeIds.size() - 1) * 0.5f;
-        for (std::size_t index = 0; index < state.availableNodeIds.size(); ++index)
+        centered(route, u8"双方已完成选择，请选择下一战", Rect(0, 105, 840, 64), 23);
+        const float width = std::min(260.f, 780.f / static_cast<float>(state.availableNodeIds.size()));
+        float x = (840.f - width * static_cast<float>(state.availableNodeIds.size())) / 2.f;
+        for (const auto& id : state.availableNodeIds)
         {
-            const std::string nodeId = state.availableNodeIds[index];
-            auto item = MenuItemLabel::create(
-                Label::createWithTTF("ENTER " + shortName(nodeId), FontPath, 11),
-                [this, nodeId](Ref*) { selectNode(nodeId); });
-            item->setPosition(startX + spacing * index, origin.y + 64);
-            actionMenu->addChild(item);
+            actionButton(route, Rect(x + 8, 35, width - 16, 56), coordinator->nodeTitle(id),
+                         [this, id]() { selectNode(id); }, true);
+            x += width;
         }
     }
-    addChild(actionMenu);
 }
 
-void BattleResultScene::chooseReward(const std::string& offerId, const CardId& cardId)
+void BattleResultScene::chooseReward(const std::string& offerId, const std::optional<CardId>& cardId)
 {
-    if (actionMenu) actionMenu->setEnabled(false);
-    session->submitRewardChoice(offerId, cardId, nextRequestId());
-}
-
-void BattleResultScene::skipReward(const std::string& offerId)
-{
-    if (actionMenu) actionMenu->setEnabled(false);
-    session->submitRewardChoice(offerId, std::nullopt, nextRequestId());
+    if (pending || transitioning || disconnected) return;
+    const auto* card = cardId ? content.findCard(*cardId) : nullptr;
+    rewardSummary = card ? u8"「" + card->getName() + u8"」已加入你的牌组" : u8"已跳过本次奖励";
+    pending = session->submitRewardChoice(offerId, cardId, nextRequestId());
+    if (pending) renderAdventureState();
 }
 
 void BattleResultScene::selectNode(const std::string& nodeId)
 {
-    if (actionMenu) actionMenu->setEnabled(false);
-    session->selectNode(nodeId, nextRequestId());
+    if (pending || transitioning || disconnected || !hosting) return;
+    pending = session->selectNode(nodeId, nextRequestId());
 }
 
 void BattleResultScene::enterNextBattle()
@@ -258,6 +217,14 @@ void BattleResultScene::enterNextBattle()
     transitioning = true;
     Scene* next = BattleScene::createContinuedScene(
         std::move(network), localPlayerId, hosting, std::move(coordinator));
+    if (!next)
+    {
+        transitioning = false;
+        actions->removeAllChildren();
+        rewardNotice->setString(u8"下一场战斗加载失败，请离开冒险。");
+        rewardNotice->setTextColor(Color4B(kRed));
+        return;
+    }
     Director::getInstance()->replaceScene(TransitionFade::create(0.25f, next));
 }
 

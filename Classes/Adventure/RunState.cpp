@@ -12,8 +12,8 @@ namespace {
 std::atomic<unsigned long long> nextRunId{0};
 
 PlayerState withRewards(const PlayerState& player, const std::vector<CardId>& deck,
-    const std::vector<RelicId>& relics, int hp) {
-    return PlayerState(player.getPlayerId(), player.getCharacterId(), hp, player.getMaxHp(),
+    const std::vector<RelicId>& relics) {
+    return PlayerState(player.getPlayerId(), player.getCharacterId(), player.getHp(), player.getMaxHp(),
         player.getShield(), player.getPoison(), player.getEnergy(), player.getMaxEnergy(), deck,
         relics, player.getHand(), player.getDrawPile(), player.getDiscardPile(), player.getExhaustPile());
 }
@@ -30,13 +30,12 @@ RunState::RunState(const std::vector<PlayerState>& initialPlayers, const std::ve
     std::set<std::string> destinations;
     for (auto& node : nodes_) {
         if (node.id.empty() || !ids.insert(node.id).second ||
-            ((node.kind == NodeKind::Battle) == node.battle.getEnemies().empty()) ||
-            (node.kind == NodeKind::Campfire && !content_->findCard(node.forgedCard)) ||
+            node.battle.getEnemies().empty() ||
             (node.finalEncounter != node.next.empty())) {
             throw std::invalid_argument("Invalid adventure node");
         }
-        if ((!node.relicReward.empty() && !content_->findRelic(node.relicReward)) ||
-            node.supplyPercent < 0 || node.supplyPercent > 100) throw std::invalid_argument("Invalid node reward");
+        if (!node.relicReward.empty() && !content_->findRelic(node.relicReward))
+            throw std::invalid_argument("Invalid node reward");
         node.status = NodeStatus::Locked;
         destinations.insert(node.next.begin(), node.next.end());
     }
@@ -90,44 +89,8 @@ RunFeedback RunState::enterNode(const std::string& nodeId) {
     }
     selected->status = NodeStatus::InProgress;
     currentNodeId_ = nodeId;
-    if (selected->kind == NodeKind::Shop) {
-        openOffer();
-        return {true, u8"挑选一张职业牌，或保留金币离开。"};
-    }
-    if (selected->kind == NodeKind::Campfire) {
-        phase_ = RunPhase::Campfire;
-        return {true, u8"营火旁可以进行一次整备。"};
-    }
     phase_ = RunPhase::Battle;
     return {true, u8"进入「" + selected->title + u8"」。"};
-}
-
-RunFeedback RunState::useCampfire(CampAction action, const CardId& card) {
-    if (phase_ != RunPhase::Campfire) return {false, u8"当前不在营火。"};
-    const auto& node = *currentNode();
-    const auto& player = players_.front();
-    auto deck = player.getDeck();
-    int hp = player.getHp();
-    std::string message = u8"收拾行囊，继续前进。";
-    if (action == CampAction::Rest) {
-        int heal = std::min(player.getMaxHp() - hp, player.getMaxHp() * node.supplyPercent / 100);
-        hp += heal;
-        message = u8"休息恢复了 " + std::to_string(heal) + u8" 点生命。";
-    } else if (action == CampAction::Upgrade) {
-        auto strike = std::find(deck.begin(), deck.end(), "card_strike");
-        if (strike == deck.end()) return {false, u8"没有可以强化的打击。"};
-        *strike = node.forgedCard;
-        message = u8"一张打击已强化为「" + content_->findCard(*strike)->getName() + u8"」。";
-    } else if (action == CampAction::Remove) {
-        auto selected = std::find(deck.begin(), deck.end(), card);
-        if (selected == deck.end() || deck.size() <= 1) return {false, u8"请选择可移除的卡牌。"};
-        deck.erase(selected);
-        message = u8"已移除一张「" + content_->findCard(card)->getName() + u8"」。";
-    }
-    players_.front() = withRewards(player, deck, player.getRelics(), hp);
-    completeNode();
-    phase_ = RunPhase::Map;
-    return {true, message};
 }
 
 RunFeedback RunState::finishBattle(const BattleState& snapshot) {
@@ -147,9 +110,8 @@ RunFeedback RunState::finishBattle(const BattleState& snapshot) {
     if (currentNode()->finalEncounter) {
         completeNode();
         phase_ = RunPhase::Victory;
-        return {true, u8"抵达花园尽头，冒险完成！"};
+        return {true, u8"击败首领，冒险完成！"};
     }
-    coins_ += currentNode()->coinReward;
     openOffer();
     return {true, u8"战斗胜利！选择一张牌加入卡组，也可以跳过。"};
 }
@@ -186,10 +148,6 @@ RunFeedback RunState::consumeReward(const std::string& offerId, const CardId* ca
     if (cardId) {
         if (std::find(reward_.cards.begin(), reward_.cards.end(), *cardId) == reward_.cards.end() ||
             !content_->findCard(*cardId)) return {false, u8"请选择本次奖励中的卡牌。"};
-        if (currentNode()->kind == NodeKind::Shop) {
-            if (coins_ < shopPrice()) return {false, u8"金币不足。"};
-            coins_ -= shopPrice();
-        }
         deck.push_back(*cardId);  // Keep duplicates: two identical cards are two deck entries.
     }
     const auto& node = *currentNode();
@@ -199,7 +157,7 @@ RunFeedback RunState::consumeReward(const std::string& offerId, const CardId* ca
         relics.push_back(node.relicReward);
         message += u8"获得" + content_->findRelic(node.relicReward)->getName() + u8"。";
     }
-    players_.front() = withRewards(player, deck, relics, player.getHp());
+    players_.front() = withRewards(player, deck, relics);
     reward_ = RewardOffer{};
     completeNode();
     phase_ = RunPhase::Map;

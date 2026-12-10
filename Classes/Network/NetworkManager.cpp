@@ -252,26 +252,20 @@ void NetworkManager::receiveLoop()
         std::string error;
         int received = -1;
 
+        // The worker owns the read side until this loop exits. Waiting with
+        // the send mutex held can starve the game thread between packets.
+        if (!connection.waitUntilReadable(100, readable, error))
         {
-            std::lock_guard<std::mutex> lock(connectionMutex);
-            if (!connection.waitUntilReadable(100, readable, error))
-            {
-                if (!stopRequested.load())
-                {
-                    publishError(error);
-                }
-                break;
-            }
-            if (readable)
-            {
-                received = connection.receive(buffer.data(), buffer.size(), error);
-            }
+            if (!stopRequested.load())
+                publishError(error);
+            break;
         }
 
         if (!readable)
         {
             continue;
         }
+        received = connection.receive(buffer.data(), buffer.size(), error);
         if (received == 0)
         {
             events.push({

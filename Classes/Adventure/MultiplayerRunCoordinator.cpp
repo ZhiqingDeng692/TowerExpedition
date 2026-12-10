@@ -112,6 +112,13 @@ std::vector<std::string> MultiplayerRunCoordinator::availableNodeIds() const
     return result;
 }
 
+std::string MultiplayerRunCoordinator::nodeTitle(const std::string& nodeId) const
+{
+    for (const auto& node : runs.begin()->second->nodes())
+        if (node.id == nodeId) return node.title;
+    return nodeId;
+}
+
 bool MultiplayerRunCoordinator::isBattleNode(const std::string& nodeId) const
 {
     if (runs.empty()) return false;
@@ -119,7 +126,7 @@ bool MultiplayerRunCoordinator::isBattleNode(const std::string& nodeId) const
     const auto found = std::find_if(nodes.begin(), nodes.end(), [&nodeId](const MapNode& node) {
         return node.id == nodeId;
     });
-    return found != nodes.end() && found->kind == NodeKind::Battle;
+    return found != nodes.end();
 }
 
 RunFeedback MultiplayerRunCoordinator::enterNode(const std::string& nodeId)
@@ -141,7 +148,7 @@ const BattleConfig* MultiplayerRunCoordinator::currentBattleConfig() const
     if (runs.empty()) return nullptr;
     if (runs.begin()->second->phase() != RunPhase::Battle) return nullptr;
     const MapNode* node = runs.begin()->second->currentNode();
-    if (!node || node->kind != NodeKind::Battle) return nullptr;
+    if (!node) return nullptr;
     return &node->battle;
 }
 

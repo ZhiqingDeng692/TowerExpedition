@@ -13,7 +13,7 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <unordered_map>
+#include "UI/BattleUI/BattleBoard.h"
 
 
 class BattleScene : public cocos2d::Scene
@@ -58,22 +58,8 @@ private:
     ) const;
     void buildView();
     void handleSessionEvents();
-    void renderState();
-    void rebuildHand(const PlayerState* localPlayer, const BattleState& state);
-    void showCardDetails(CardInstanceId cardInstanceId);
-    void animateCardSelection(CardInstanceId cardInstanceId, bool persistent);
-    void resetCardSelectionVisual();
-    void playCard(CardInstanceId cardInstanceId, TargetType targetType);
-    void chooseLocalTarget(cocos2d::Ref* sender);
-    void chooseAllyTarget(cocos2d::Ref* sender);
-    void chooseEnemyTarget(cocos2d::Ref* sender);
-    void submitPendingTarget(TargetType type, const std::string& targetId);
-    void clearPendingTarget();
-    void prepareBattleResult(const BattleState& state);
-    void lockBattle(const std::string& reason, const cocos2d::Color4B& color);
-    void endTurn(cocos2d::Ref* sender);
+    void renderState(const std::string& message = {}, bool error = false);
     void leaveBattle(cocos2d::Ref* sender);
-    void setStatus(const std::string& text, const cocos2d::Color4B& color);
     std::uint64_t nextRequestId();
 
     // Declaration order keeps dependencies alive until their users are destroyed.
@@ -89,25 +75,7 @@ private:
     bool leaving{false};
     bool interactionLocked{false};
     std::uint64_t requestCounter{2};
-    CardInstanceId pendingCardInstanceId{0};
-    TargetType pendingTargetType{TargetType::None};
-    std::string allyPlayerId;
-    std::string enemyTargetId;
+    BattleBoard* board = nullptr;
+    bool pendingAction = false;
     std::optional<BattleState> finalBattleState;
-
-    cocos2d::Label* statusLabel{nullptr};
-    cocos2d::Label* turnLabel{nullptr};
-    cocos2d::Label* localLabel{nullptr};
-    cocos2d::Label* allyLabel{nullptr};
-    cocos2d::Label* enemyLabel{nullptr};
-    cocos2d::Label* pilesLabel{nullptr};
-    cocos2d::Label* cardDetailsLabel{nullptr};
-    cocos2d::Node* handRoot{nullptr};
-    cocos2d::MenuItemLabel* selectedCardItem{nullptr};
-    std::unordered_map<CardInstanceId, cocos2d::MenuItemLabel*> handItems;
-    cocos2d::MenuItemLabel* endTurnItem{nullptr};
-    cocos2d::MenuItemLabel* localTargetItem{nullptr};
-    cocos2d::MenuItemLabel* allyTargetItem{nullptr};
-    cocos2d::MenuItemLabel* enemyTargetItem{nullptr};
-    cocos2d::MenuItemLabel* leaveItem{nullptr};
 };

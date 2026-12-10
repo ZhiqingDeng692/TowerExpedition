@@ -1,4 +1,4 @@
-﻿#include "UI/BattleUI/PrototypeBattleSession.h"
+#include "UI/BattleUI/PrototypeBattleSession.h"
 #include "UI/BattleUI/DemoBattleController.h"
 
 #include <stdexcept>
@@ -35,6 +35,15 @@ ActionFeedback feedback(bool accepted, const std::string& message) {
 }
 }  // namespace
 
+std::string cardEffectText(const CardDefinition& card) {
+    std::string description;
+    for (const auto& effect : card.getEffects()) {
+        if (!description.empty()) description += u8"；";
+        description += effectText(effect);
+    }
+    return description;
+}
+
 BattlePresentationSession::BattlePresentationSession(std::unique_ptr<IBattleController> controller,
     std::shared_ptr<const IBattleContentProvider> content, const BattleConfig& config,
     const std::vector<PlayerState>& initialPlayers, const PlayerId& localPlayerId)
@@ -47,51 +56,50 @@ BattlePresentationSession::BattlePresentationSession(std::unique_ptr<IBattleCont
 const BattleViewState& BattlePresentationSession::state() const { return state_; }
 BattleState BattlePresentationSession::snapshot() const { return controller_->getState(); }
 
-void BattlePresentationSession::refresh() {
-    // Copy into owned display data; public snapshot references may expire after any action.
-    const auto& snapshot = controller_->getState();
-    state_.localPlayerId = localPlayerId_;
-    state_.turn = snapshot.getRound();
-    state_.finished = snapshot.getPhase() == BattlePhase::Finished;
-    state_.victory = snapshot.getResult() == BattleResultType::Victory;
-    state_.localTurn = snapshot.getPhase() == BattlePhase::PlayerTurn && snapshot.getActivePlayerId() == localPlayerId_;
-    state_.hp = state_.maxHp = state_.shield = state_.poison = 0;
-    state_.energy = state_.maxEnergy = state_.drawCount = state_.discardCount = 0;
-    state_.hand.clear();
-    state_.enemies.clear();
-    state_.playerName = localPlayerId_;
-    state_.relicNames.clear();
+BattleViewState makeBattleView(const BattleState& snapshot,
+    const IBattleContentProvider& content, const PlayerId& localPlayerId) {
+    BattleViewState state;
+    state.localPlayerId = localPlayerId;
+    state.turn = snapshot.getRound();
+    state.finished = snapshot.getPhase() == BattlePhase::Finished;
+    state.victory = snapshot.getResult() == BattleResultType::Victory;
+    state.localTurn = snapshot.getPhase() == BattlePhase::PlayerTurn && snapshot.getActivePlayerId() == localPlayerId;
+    state.playerName = localPlayerId;
     bool foundLocal = false;
     for (const auto& player : snapshot.getPlayers()) {
-        if (player.getPlayerId() != localPlayerId_) continue;
-        foundLocal = true;
-        const auto* character = content_->findCharacter(player.getCharacterId());
-        state_.playerName = character ? character->getName() : player.getCharacterId();
-        for (const auto& id : player.getRelics()) {
-            const auto* relic = content_->findRelic(id);
-            if (!state_.relicNames.empty()) state_.relicNames += " / ";
-            state_.relicNames += relic ? relic->getName() : id;
+        const auto* character = content.findCharacter(player.getCharacterId());
+        if (player.getPlayerId() != localPlayerId) {
+            state.ally = {player.getPlayerId(), player.getCharacterId(),
+                character ? character->getName() : player.getCharacterId(),
+                player.getHp(), player.getMaxHp(), player.getShield(), player.getPoison(),
+                player.getEnergy(), player.getMaxEnergy()};
+            continue;
         }
-        state_.hp = player.getHp();
-        state_.maxHp = player.getMaxHp();
-        state_.shield = player.getShield();
-        state_.poison = player.getPoison();
-        state_.energy = player.getEnergy();
-        state_.maxEnergy = player.getMaxEnergy();
-        state_.drawCount = player.getDrawPileCount();
-        state_.discardCount = player.getDiscardPileCount();
+        foundLocal = true;
+        state.role = player.getCharacterId();
+        state.playerName = character ? character->getName() : player.getCharacterId();
+        for (const auto& id : player.getRelics()) {
+            const auto* relic = content.findRelic(id);
+            if (!state.relicNames.empty()) state.relicNames += " / ";
+            state.relicNames += relic ? relic->getName() : id;
+        }
+        state.hp = player.getHp();
+        state.maxHp = player.getMaxHp();
+        state.shield = player.getShield();
+        state.poison = player.getPoison();
+        state.energy = player.getEnergy();
+        state.maxEnergy = player.getMaxEnergy();
+        state.drawCount = player.getDrawPileCount();
+        state.discardCount = player.getDiscardPileCount();
         for (const auto& instance : player.getHand()) {
             CardViewData view;
             view.instanceId = instance.getInstanceId();
-            const auto* card = content_->findCard(instance.getCardId());
+            const auto* card = content.findCard(instance.getCardId());
             if (card) {
                 view.name = card->getName();
                 view.cost = card->getCost();
                 view.target = card->getTargetType();
-                for (const auto& effect : card->getEffects()) {
-                    if (!view.description.empty()) view.description += u8"；";
-                    view.description += effectText(effect);
-                }
+                view.description = cardEffectText(*card);
                 if (!card->getEffects().empty()) {
                     view.primaryValue = card->getEffects().front().getValue();
                     view.shortEffect = effectText(card->getEffects().front());
@@ -104,16 +112,16 @@ void BattlePresentationSession::refresh() {
                 view.available = false;
                 view.shortEffect = u8"缺少定义";
             }
-            state_.hand.push_back(view);
+            state.hand.push_back(view);
         }
     }
-    if (!foundLocal || state_.hp <= 0) state_.localTurn = false;
+    if (!foundLocal || state.hp <= 0) state.localTurn = false;
     for (const auto& enemy : snapshot.getEnemies()) {
         EnemyViewData view;
         view.id = enemy.getEnemyId();
         view.typeId = enemy.getEnemyTypeId();
         view.name = view.id;
-        const auto* definition = content_->findEnemy(enemy.getEnemyTypeId());
+        const auto* definition = content.findEnemy(enemy.getEnemyTypeId());
         if (definition) view.name = definition->getName();
         view.hp = enemy.getHp();
         view.maxHp = enemy.getMaxHp();
@@ -126,13 +134,21 @@ void BattlePresentationSession::refresh() {
             for (const auto& target : enemy.getIntent().getTargets()) {
                 if (!first) view.intent += " / ";
                 first = false;
-                if (target.getType() == TargetType::Player && target.getId() == localPlayerId_) view.intent += u8"你";
+                if (target.getType() == TargetType::Player && target.getId() == localPlayerId) view.intent += u8"你";
                 else if (target.getType() == TargetType::Enemy && target.getId() == enemy.getEnemyId()) view.intent += u8"自身";
                 else view.intent += target.getId();
             }
         }
-        state_.enemies.push_back(view);
+        state.enemies.push_back(view);
     }
+    return state;
+}
+
+void BattlePresentationSession::refresh() {
+    auto next = makeBattleView(controller_->getState(), *content_, localPlayerId_);
+    next.version = state_.version;
+    next.log = std::move(state_.log);
+    state_ = std::move(next);
 }
 
 void BattlePresentationSession::reset() {

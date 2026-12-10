@@ -6,6 +6,7 @@
 #include "Network/RoomSessionController.h"
 #include "cocos2d.h"
 #include "ui/UIEditBox/UIEditBox.h"
+#include "ui/UILayout.h"
 
 #include <cstdint>
 #include <memory>
@@ -49,7 +50,7 @@ private:
     void showSetup(bool visible);
     void setStatus(const std::string& text, const cocos2d::Color4B& color);
     void stopNetwork();
-    bool readSetup(std::string& playerId, std::uint16_t& port);
+    bool readSetup(std::string& playerId, std::uint16_t& port, const char* defaultId);
     std::uint64_t nextRequestId();
 
     cocos2d::Node* setupRoot{nullptr};
@@ -62,10 +63,10 @@ private:
     cocos2d::Label* hostPlayerLabel{nullptr};
     cocos2d::Label* guestPlayerLabel{nullptr};
     cocos2d::Label* phaseLabel{nullptr};
-    cocos2d::MenuItemLabel* ironcladItem{nullptr};
-    cocos2d::MenuItemLabel* silentItem{nullptr};
-    cocos2d::MenuItemLabel* readyItem{nullptr};
-    cocos2d::MenuItemLabel* startItem{nullptr};
+    cocos2d::ui::Layout* ironcladItem{nullptr};
+    cocos2d::ui::Layout* silentItem{nullptr};
+    cocos2d::ui::Layout* readyItem{nullptr};
+    cocos2d::ui::Layout* startItem{nullptr};
 
     bool hosting{false};
     bool joinSent{false};

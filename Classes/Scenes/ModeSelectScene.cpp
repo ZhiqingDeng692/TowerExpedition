@@ -5,23 +5,10 @@
 #include "Scenes/RoomScene.h"
 
 
+#include "UI/BattleUI/MenuArt.h"
+
 USING_NS_CC;
-
-namespace
-{
-constexpr const char* FontPath = "fonts/arial.ttf";
-
-MenuItemLabel* makeItem(
-    const std::string& text,
-    const ccMenuCallback& callback,
-    float fontSize = 20.0f
-)
-{
-    auto label = Label::createWithTTF(text, FontPath, fontSize);
-    label->enableShadow(Color4B(0, 0, 0, 140), Size(1.0f, -1.0f));
-    return MenuItemLabel::create(label, callback);
-}
-}
+using namespace menuArt;
 
 Scene* ModeSelectScene::createScene()
 {
@@ -35,36 +22,23 @@ bool ModeSelectScene::init()
         return false;
     }
 
-    const Size size = Director::getInstance()->getVisibleSize();
-    const Vec2 origin = Director::getInstance()->getVisibleOrigin();
-    const float centerX = origin.x + size.width * 0.5f;
-
-    addChild(LayerColor::create(Color4B(20, 29, 43, 255)));
-
-    auto title = Label::createWithTTF("SELECT MODE", FontPath, 28);
-    title->setPosition(centerX, origin.y + size.height - 48.0f);
-    addChild(title);
-
-    auto single = makeItem(
-        "SINGLE PLAYER",
-        CC_CALLBACK_1(ModeSelectScene::openSinglePlayer, this)
-    );
-    auto multiplayer = makeItem(
-        "MULTIPLAYER ROOM",
-        CC_CALLBACK_1(ModeSelectScene::openMultiplayer, this)
-    );
-    auto back = makeItem(
-        "BACK",
-        CC_CALLBACK_1(ModeSelectScene::goBack, this),
-        16
-    );
-    single->setPosition(centerX, origin.y + size.height * 0.60f);
-    multiplayer->setPosition(centerX, origin.y + size.height * 0.43f);
-    back->setPosition(centerX, origin.y + 42.0f);
-
-    auto menu = Menu::create(single, multiplayer, back, nullptr);
-    menu->setPosition(Vec2::ZERO);
-    addChild(menu);
+    landscape(this);
+    centered(this, u8"选择冒险模式", Rect(290, 560, 700, 80), 42);
+    for (bool solo : {true, false}) {
+        float x = solo ? 186.f : 666.f;
+        auto card = panel(this, Rect(x, 210, 428, 316), kPanel);
+        outline(card, 428, 316, kMint);
+        playerActor(card, Vec2(solo ? 214.f : 160.f, 222), "character_warrior", 128, true);
+        if (!solo) playerActor(card, Vec2(268, 222), "character_ranger", 128, true);
+        centered(card, solo ? u8"独自探索山道，构筑自己的牌组" : u8"和队友轮流出牌，共同挑战山道",
+                 Rect(14, 92, 400, 50), 19, kMuted);
+        actionButton(card, Rect(52, 24, 324, 56), solo ? u8"单人冒险" : u8"双人联机",
+            [this, solo]() {
+                if (solo) openSinglePlayer(nullptr);
+                else openMultiplayer(nullptr);
+            }, true);
+    }
+    actionButton(this, Rect(534, 110, 212, 52), u8"返回主菜单", [this]() { goBack(nullptr); });
 
     return true;
 }

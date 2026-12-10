@@ -117,6 +117,7 @@ list(APPEND GAME_HEADER ${GAME_MODULE_HEADER})
 list(APPEND GAME_SOURCE Classes/Scenes/BattleResultScene.cpp)
 list(APPEND GAME_HEADER Classes/Scenes/BattleResultScene.h)
 list(APPEND GAME_SOURCE
+    Classes/UI/BattleUI/BattleBoard.cpp
     Classes/Adventure/RunState.cpp
     Classes/Adventure/ChapterAdventure.cpp
     Classes/Adventure/MultiplayerRunCoordinator.cpp

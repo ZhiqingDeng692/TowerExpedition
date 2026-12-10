@@ -2,6 +2,7 @@
 
 #include "Adventure/MultiplayerRunCoordinator.h"
 #include "Common/BattleState.h"
+#include "Content/GameContentProvider.h"
 #include "Network/AdventureProtocolHandler.h"
 #include "Network/AdventureSessionController.h"
 #include "Network/NetworkManager.h"
@@ -33,8 +34,7 @@ private:
         std::unique_ptr<tower::adventure::MultiplayerRunCoordinator> coordinator
     );
     void renderAdventureState();
-    void chooseReward(const std::string& offerId, const CardId& cardId);
-    void skipReward(const std::string& offerId);
+    void chooseReward(const std::string& offerId, const std::optional<CardId>& cardId);
     void selectNode(const std::string& nodeId);
     void enterNextBattle();
     void returnToModeMenu(cocos2d::Ref* sender);
@@ -50,5 +50,9 @@ private:
     bool transitioning{false};
     std::uint64_t requestCounter{100};
     cocos2d::Label* rewardNotice{nullptr};
-    cocos2d::Menu* actionMenu{nullptr};
+    cocos2d::Node* actions{nullptr};
+    GameContentProvider content;
+    std::string rewardSummary;
+    bool pending{false};
+    bool disconnected{false};
 };

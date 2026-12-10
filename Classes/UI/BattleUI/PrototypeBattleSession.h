@@ -11,6 +11,8 @@ namespace prototype {
 
 enum class ActionType { PlayCard, EndTurn };
 
+std::string cardEffectText(const CardDefinition& card);
+
 struct CardViewData {
     CardInstanceId instanceId = 0;
     std::string name;
@@ -33,7 +35,21 @@ struct EnemyViewData {
     int poison = 0;
 };
 
+struct AllyViewData {
+    PlayerId id;
+    CharacterId role;
+    std::string name;
+    int hp = 0;
+    int maxHp = 0;
+    int shield = 0;
+    int poison = 0;
+    int energy = 0;
+    int maxEnergy = 0;
+};
+
 struct BattleViewState {
+    CharacterId role;
+    AllyViewData ally;
     int version = 0;
     PlayerId localPlayerId;
     std::string playerName;
@@ -54,6 +70,9 @@ struct BattleViewState {
     std::vector<EnemyViewData> enemies;
     std::vector<std::string> log;
 };
+
+BattleViewState makeBattleView(const BattleState& snapshot,
+    const IBattleContentProvider& content, const PlayerId& localPlayerId);
 
 struct BattleAction {
     ActionType type = ActionType::PlayCard;
