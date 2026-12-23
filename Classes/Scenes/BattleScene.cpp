@@ -186,7 +186,7 @@ PlayerState BattleScene::makeInitialPlayer(
     return PlayerState(roomPlayer.playerId, characterId,
         character->getMaxHp(), character->getMaxHp(), 0, 0,
         character->getMaxEnergy(), character->getMaxEnergy(),
-        deck, {}, {}, {}, {}, {});
+        deck, {roomPlayer.starter}, {}, {}, {}, {});
 }
 
 PlayerState BattleScene::makeNextBattlePlayer(

@@ -14,8 +14,7 @@ std::atomic<unsigned long long> nextRunId{0};
 PlayerState withRewards(const PlayerState& player, const std::vector<CardId>& deck,
     const std::vector<RelicId>& relics) {
     return PlayerState(player.getPlayerId(), player.getCharacterId(), player.getHp(), player.getMaxHp(),
-        player.getShield(), player.getPoison(), player.getEnergy(), player.getMaxEnergy(), deck,
-        relics, player.getHand(), player.getDrawPile(), player.getDiscardPile(), player.getExhaustPile());
+        0, 0, player.getMaxEnergy(), player.getMaxEnergy(), deck, relics, {}, {}, {}, {});
 }
 }  // namespace
 
@@ -34,8 +33,8 @@ RunState::RunState(const std::vector<PlayerState>& initialPlayers, const std::ve
             (node.finalEncounter != node.next.empty())) {
             throw std::invalid_argument("Invalid adventure node");
         }
-        if (!node.relicReward.empty() && !content_->findRelic(node.relicReward))
-            throw std::invalid_argument("Invalid node reward");
+        for (const auto& id : node.relicRewards)
+            if (!content_->findRelic(id)) throw std::invalid_argument("Invalid node reward");
         node.status = NodeStatus::Locked;
         destinations.insert(node.next.begin(), node.next.end());
     }
@@ -119,6 +118,7 @@ RunFeedback RunState::finishBattle(const BattleState& snapshot) {
 void RunState::openOffer() {
     reward_.id = runId_ + ":" + currentNodeId_;
     reward_.cards = rewardPool_;
+    reward_.relics = currentNode()->relicRewards;
     if (reward_.cards.size() > 3) {
         std::mt19937 random(std::random_device{}());
         std::shuffle(reward_.cards.begin(), reward_.cards.end(), random);
@@ -139,7 +139,7 @@ void RunState::completeNode() {
     }
 }
 
-RunFeedback RunState::consumeReward(const std::string& offerId, const CardId* cardId) {
+RunFeedback RunState::consumeReward(const std::string& offerId, const CardId* cardId, const RelicId& relic) {
     if (phase_ != RunPhase::Reward || offerId != reward_.id || reward_.id.empty()) {
         return {false, u8"这份奖励已处理或已失效。"};
     }
@@ -150,12 +150,14 @@ RunFeedback RunState::consumeReward(const std::string& offerId, const CardId* ca
             !content_->findCard(*cardId)) return {false, u8"请选择本次奖励中的卡牌。"};
         deck.push_back(*cardId);  // Keep duplicates: two identical cards are two deck entries.
     }
-    const auto& node = *currentNode();
     auto relics = player.getRelics();
     std::string message = cardId ? u8"卡牌已加入卡组。" : u8"已跳过选牌。";
-    if (!node.relicReward.empty() && std::find(relics.begin(), relics.end(), node.relicReward) == relics.end()) {
-        relics.push_back(node.relicReward);
-        message += u8"获得" + content_->findRelic(node.relicReward)->getName() + u8"。";
+    if (!reward_.relics.empty() || !relic.empty()) {
+        if (std::find(reward_.relics.begin(), reward_.relics.end(), relic) == reward_.relics.end() ||
+            std::find(relics.begin(), relics.end(), relic) != relics.end())
+            return {false, u8"请选择本次提供的遗物。"};
+        relics.push_back(relic);
+        message += u8"获得" + content_->findRelic(relic)->getName() + u8"。";
     }
     players_.front() = withRewards(player, deck, relics);
     reward_ = RewardOffer{};
@@ -164,12 +166,12 @@ RunFeedback RunState::consumeReward(const std::string& offerId, const CardId* ca
     return {true, message};
 }
 
-RunFeedback RunState::chooseReward(const std::string& offerId, const CardId& cardId) {
-    return consumeReward(offerId, &cardId);
+RunFeedback RunState::chooseReward(const std::string& offerId, const CardId& cardId, const RelicId& relic) {
+    return consumeReward(offerId, &cardId, relic);
 }
 
-RunFeedback RunState::skipReward(const std::string& offerId) {
-    return consumeReward(offerId, nullptr);
+RunFeedback RunState::skipReward(const std::string& offerId, const RelicId& relic) {
+    return consumeReward(offerId, nullptr, relic);
 }
 
 }  // namespace adventure

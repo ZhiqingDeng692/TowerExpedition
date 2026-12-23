@@ -1,3 +1,4 @@
+#include "UI/BattleUI/RelicMenu.h"
 #include "Scenes/BattlePrototypeScene.h"
 #include "Scenes/ModeSelectScene.h"
 
@@ -7,7 +8,7 @@
 #include "Core/BattleEngine.h"
 #include "UI/BattleUI/DemoBattleController.h"
 #include "UI/BattleUI/BattleBoard.h"
-#include "UI/BattleUI/BattleArt.h"
+#include "UI/BattleUI/MenuArt.h"
 #include "UI/BattleUI/RewardCard.h"
 
 #include <algorithm>
@@ -75,22 +76,11 @@ void BattlePrototypeScene::render() {
         panel(canvas_, Rect(0, 0, kWidth, kHeight), kBackground);
         gardenBackdrop(canvas_);
         label(canvas_, u8"山道要塞 · 选择角色", 165, 665, 36);
-        float x = 165;
-        for (const CharacterId id : {"character_warrior", "character_ranger"}) {
-            const auto* role = content_->findCharacter(id);
-            const bool warrior = id == "character_warrior";
-            const Color3B accent = warrior ? Color3B(145, 73, 51) : kMint;
-            auto card = panel(canvas_, Rect(x, 258, 458, 305), kPanel);
-            outline(card, 458, 305, accent);
-            panel(card, Rect(2, 2, 178, 301), warrior ? Color3B(248, 229, 203) : Color3B(224, 237, 214));
-            playerActor(card, Vec2(91, 155), id, 155, true);
-            label(card, role->getName(), 202, 267, 32, accent);
-            label(card, u8"生命 " + std::to_string(role->getMaxHp()) + u8"   能量 " +
-                std::to_string(role->getMaxEnergy()), 203, 212, 18);
-            label(card, warrior ? u8"举盾挡下攻击，\n再用盾击还手。" : u8"用毒箭叠加中毒，\n靠抽牌寻找下一击。", 203, 160, 18, kMuted);
-            button(card, Rect(202, 30, 226, 46), u8"选择" + role->getName(), true,
-                [this, id]() { startChapter(id); }, true);
-            x += 492;
+        for (size_t i = 0; i < menuArt::roles().size(); ++i) {
+            const auto& style = menuArt::roles()[i];
+            auto card = menuArt::roleCard(canvas_, i, 260);
+            button(card, Rect(14, 14, 220, 46), u8"选择" + menuArt::definition(style).getName(), true,
+                [this, id = style.id]() { startChapter(id); }, true);
         }
         button(canvas_, Rect(490, 165, 300, 52), u8"练习冒险（演示卡组）", true, [this]() {
             chapter_ = false;
@@ -138,10 +128,13 @@ void BattlePrototypeScene::renderAdventure() {
 }
 
 void BattlePrototypeScene::startChapter(const CharacterId& character) {
-    chapter_ = true;
-    run_ = createChapterRun(character, content_);
-    message_ = u8"选择一条山道前往要塞。";
-    render();
+    relicMenu::choose(canvas_, chapterRelics::choices(0), u8"出发前 · 选择初始遗物",
+        [this, character](RelicId starter) {
+            chapter_ = true;
+            run_ = createChapterRun(character, content_, starter);
+            message_ = u8"选择一条山道前往要塞。";
+            render();
+        });
 }
 
 namespace {
@@ -173,7 +166,13 @@ void BattlePrototypeScene::renderChapterMap() {
     label(side, u8"已走过 " + std::to_string(run_->completedCount()) + u8" / 4 层", 26, 490, 18);
     label(side, u8"从山脚向上行进。\n沿虚线选择金圈地点。", 26, 426, 18);
     label(side, u8"卡组 " + std::to_string(player.getDeck().size()) + u8" 张", 26, 317, 18, kMuted);
-    label(side, u8"击败山寨首领即可通关。", 26, 273, 17, kMuted);
+    float relicX = 53;
+    for (const auto& id : player.getRelics()) {
+        const auto info = relicMenu::entry(id);
+        relicMenu::icon(side, info, Vec2(relicX, 259), 3);
+        menuArt::centered(side, info.name, Rect(relicX-44, 210, 88, 29), 16, kMint);
+        relicX += 91;
+    }
     label(side, message_, 26, 195, 16, kMint, Size(235,104));
     button(side, Rect(24,26,241,44), u8"重新冒险", true, [this](){ resetDemo(); });
     const auto& nodes = run_->nodes();
@@ -263,7 +262,7 @@ void BattlePrototypeScene::renderMap() {
 
 void BattlePrototypeScene::renderRewards() {
     label(canvas_, u8"战斗胜利  /  选择一张新卡牌", 40, 534, 26, kMint);
-    label(canvas_, u8"选择后立即加入当前卡组，下一场可以使用。", 40, 493, 17, kMuted);
+    label(canvas_, run_->reward().relics.empty() ? u8"新卡牌将在下一场战斗中生效。" : u8"选牌或跳过后，还可以挑选一件遗物。", 40, 493, 17, kMuted);
     const auto offerId = run_->reward().id;
     const auto& cards = run_->reward().cards;
     for (std::size_t i = 0; i < cards.size(); ++i) {
@@ -274,8 +273,8 @@ void BattlePrototypeScene::renderRewards() {
             u8"选择并加入卡组", true,
             [this, offerId, cardId]() { chooseReward(offerId, cardId); });
     }
-    button(canvas_, Rect(520, 117, 240, 48), u8"跳过这次奖励", true,
-        [this, offerId]() { skipReward(offerId); });
+    button(canvas_, Rect(520, 117, 240, 48), u8"跳过选牌", true,
+        [this, offerId]() { chooseReward(offerId, {}); });
 }
 
 void BattlePrototypeScene::renderResult() {
@@ -320,17 +319,16 @@ void BattlePrototypeScene::enterNode(const std::string& nodeId) {
 }
 
 void BattlePrototypeScene::chooseReward(const std::string& offerId, const CardId& cardId) {
-    const auto result = run_->chooseReward(offerId, cardId);
-    message_ = result.message;
-    error_ = !result.accepted;
-    render();
-}
-
-void BattlePrototypeScene::skipReward(const std::string& offerId) {
-    const auto result = run_->skipReward(offerId);
-    message_ = result.message;
-    error_ = !result.accepted;
-    render();
+    auto apply = [this, offerId, cardId](RelicId relic) {
+        const auto result = cardId.empty() ? run_->skipReward(offerId, relic)
+                                           : run_->chooseReward(offerId, cardId, relic);
+        message_ = result.message;
+        error_ = !result.accepted;
+        render();
+    };
+    const auto& relics = run_->reward().relics;
+    if (relics.empty()) apply({});
+    else relicMenu::choose(canvas_, relics, u8"战利品 · 选择遗物", apply);
 }
 
 void BattlePrototypeScene::submit(BattleAction action) {

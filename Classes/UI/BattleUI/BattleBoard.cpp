@@ -1,3 +1,4 @@
+#include "UI/BattleUI/RelicMenu.h"
 #include "UI/BattleUI/BattleBoard.h"
 #include "UI/BattleUI/BattleArt.h"
 
@@ -75,7 +76,25 @@ void BattleBoard::render() {
         (state.finished ? u8"  /  已结束" : state.localPlayerId.empty() ? "" : waiting_ ? u8"  /  等待反馈…" :
          state.localTurn ? u8"  /  你的回合" : u8"  /  队友回合"),
         32, 611, 20, kMint);
-    if (!state.relicNames.empty()) label(this, u8"遗物：" + state.relicNames, 820, 611, 17, kMuted);
+    if (!state.relicIds.empty() && relicMenu::entry(state.relicIds.front()).name[0]) {
+        float x = 1248.f - 160.f * state.relicIds.size();
+        for (const auto& id : state.relicIds) {
+            const auto info = relicMenu::entry(id);
+            auto chip = panel(this, Rect(x,592,152,42), kPanel);
+            relicMenu::icon(chip, info, Vec2(25,21), 3);
+            label(chip, info.name, 52, 32, 18, kMint);
+            auto tip = panel(this, Rect(676,642,424,60), Color3B(224,237,214));
+            relicMenu::centered(tip, info.effect, Rect(8,0,408,60), 17);
+            tip->setVisible(false);
+            auto hover = EventListenerMouse::create();
+            hover->onMouseMove = [chip, tip](EventMouse* e) {
+                tip->setVisible(Rect(Vec2::ZERO, chip->getContentSize()).containsPoint(
+                    chip->convertToNodeSpace(e->getLocationInView())));
+            };
+            _eventDispatcher->addEventListenerWithSceneGraphPriority(hover, chip);
+            x += 160;
+        }
+    } else if (!state.relicNames.empty()) label(this, u8"遗物：" + state.relicNames, 820, 611, 17, kMuted);
 
     auto player = panel(this, playerBounds(), kPanel);
     player->setBackGroundColorOpacity(180);

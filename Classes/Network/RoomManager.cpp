@@ -1,3 +1,4 @@
+#include "Common/ChapterRelics.h"
 #include "Network/RoomManager.h"
 
 #include <algorithm>
@@ -189,13 +190,14 @@ RoomResult RoomManager::selectCharacter(
         return RoomResult::Success("Character selection is unchanged.");
     }
 
+    player->starter.clear();
     player->characterId = characterId;
     player->ready = false;
     markChanged();
     return RoomResult::Success("Character selected.");
 }
 
-RoomResult RoomManager::setReady(const std::string& playerId, bool ready)
+RoomResult RoomManager::setReady(const std::string& playerId, bool ready, const std::string& starter)
 {
     if (state.phase != RoomPhase::Waiting)
     {
@@ -222,11 +224,16 @@ RoomResult RoomManager::setReady(const std::string& playerId, bool ready)
             "Select a character before getting ready."
         );
     }
+    // Older room clients sent an empty Ready payload.
+    const std::string selected = starter.empty() ? "relic_supply_pack" : starter;
+    if (ready && !chapterRelics::validStarter(selected))
+        return RoomResult::Failure(RoomError::InvalidMessage, "Invalid starting relic.");
     if (player->ready == ready)
     {
         return RoomResult::Success("Ready state is unchanged.");
     }
 
+    player->starter = ready ? selected : "";
     player->ready = ready;
     markChanged();
     return RoomResult::Success(ready ? "Player is ready." : "Player is not ready.");

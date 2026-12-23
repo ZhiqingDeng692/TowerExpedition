@@ -1,4 +1,5 @@
 #pragma once
+#include <vector>
 
 #include "Network/NetworkManager.h"
 #include "Network/RoomManager.h"
@@ -37,8 +38,6 @@ private:
 
     void hostRoom(cocos2d::Ref* sender);
     void joinRoom(cocos2d::Ref* sender);
-    void selectIronclad(cocos2d::Ref* sender);
-    void selectSilent(cocos2d::Ref* sender);
     void toggleReady(cocos2d::Ref* sender);
     void startGame(cocos2d::Ref* sender);
     void leaveRoom(cocos2d::Ref* sender);
@@ -63,8 +62,7 @@ private:
     cocos2d::Label* hostPlayerLabel{nullptr};
     cocos2d::Label* guestPlayerLabel{nullptr};
     cocos2d::Label* phaseLabel{nullptr};
-    cocos2d::ui::Layout* ironcladItem{nullptr};
-    cocos2d::ui::Layout* silentItem{nullptr};
+    std::vector<cocos2d::ui::Layout*> roleItems;
     cocos2d::ui::Layout* readyItem{nullptr};
     cocos2d::ui::Layout* startItem{nullptr};
 

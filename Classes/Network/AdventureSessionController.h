@@ -37,7 +37,7 @@ public:
 
     void update();
     bool submitRewardChoice(const std::string& offerId,
-        const std::optional<CardId>& cardId, std::uint64_t requestId);
+        const std::optional<CardId>& cardId, const RelicId& relicId, std::uint64_t requestId);
     bool selectNode(const std::string& nodeId, std::uint64_t requestId);
     bool notifyLeaving(std::uint64_t requestId);
     bool pollEvent(AdventureSessionEvent& event);

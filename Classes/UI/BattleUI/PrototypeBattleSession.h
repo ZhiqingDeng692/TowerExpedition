@@ -54,6 +54,7 @@ struct BattleViewState {
     PlayerId localPlayerId;
     std::string playerName;
     std::string relicNames;
+    std::vector<RelicId> relicIds;
     int turn = 1;
     int hp = 0;
     int maxHp = 0;

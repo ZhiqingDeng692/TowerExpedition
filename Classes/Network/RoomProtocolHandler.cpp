@@ -100,7 +100,7 @@ RoomProtocolResult RoomProtocolHandler::handle(
         );
         break;
     case NetworkMessageType::Ready:
-        operation = room.setReady(message.getPlayerId(), true);
+        operation = room.setReady(message.getPlayerId(), true, message.getPayload());
         break;
     case NetworkMessageType::CancelReady:
         operation = room.setReady(message.getPlayerId(), false);

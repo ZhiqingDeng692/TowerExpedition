@@ -15,6 +15,7 @@ std::string AdventureActionCodec::serializeRewardChoice(const RewardChoiceAction
     rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
     writer.StartObject();
     writer.Key("offerId"); writer.String(action.offerId.c_str());
+    writer.Key("relicId"); writer.String(action.relicId.c_str());
     writer.Key("cardId");
     if (action.cardId) writer.String(action.cardId->c_str());
     else writer.Null();
@@ -30,15 +31,17 @@ std::optional<RewardChoiceAction> AdventureActionCodec::deserializeRewardChoice(
     error.clear();
     rapidjson::Document document;
     document.Parse(payload.data(), payload.size());
-    if (document.HasParseError() || !document.IsObject() || document.MemberCount() != 2 ||
+    if (document.HasParseError() || !document.IsObject() || document.MemberCount() != 3 ||
+        !document.HasMember("relicId") || !document["relicId"].IsString() ||
         !document.HasMember("offerId") || !document["offerId"].IsString() ||
         !document.HasMember("cardId") ||
         (!document["cardId"].IsNull() && !document["cardId"].IsString()))
     {
-        error = "Reward choice requires exactly offerId and nullable cardId.";
+        error = "Reward choice requires offerId, relicId and nullable cardId.";
         return std::nullopt;
     }
     RewardChoiceAction action;
+    action.relicId.assign(document["relicId"].GetString(), document["relicId"].GetStringLength());
     action.offerId.assign(document["offerId"].GetString(), document["offerId"].GetStringLength());
     if (action.offerId.empty())
     {

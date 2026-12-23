@@ -10,6 +10,7 @@ struct RewardChoiceAction
 {
     std::string offerId;
     std::optional<CardId> cardId;
+    RelicId relicId;
 };
 
 class AdventureActionCodec

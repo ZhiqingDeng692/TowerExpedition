@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/BattleUI/BattleArt.h"
+#include "Content/GameContentProvider.h"
 
 namespace menuArt {
 using namespace battleArt;
@@ -62,13 +63,40 @@ inline void landscape(Node* parent) {
     }
 }
 
-inline void roleCard(Node* parent, float x, bool warrior) {
-    const Color3B accent = warrior ? Color3B(145, 73, 51) : kMint;
-    auto card = panel(parent, Rect(x, 274, 458, 248), kPanel);
-    outline(card, 458, 248, accent);
-    panel(card, Rect(2, 2, 170, 244), warrior ? Color3B(248, 229, 203) : Color3B(224, 237, 214));
-    playerActor(card, Vec2(87, 125), warrior ? "character_warrior" : "character_ranger", 145, true);
-    label(card, warrior ? u8"战士" : u8"游侠", 196, 222, 32, accent);
-    label(card, warrior ? u8"举盾抵挡攻击，\n用盾击反攻。" : u8"用毒箭叠加中毒，\n抽牌寻找下一击。", 196, 161, 19, kMuted);
+struct RoleStyle {
+    CharacterId id;
+    std::string hint;
+    Color3B ink, tint;
+};
+
+inline const std::vector<RoleStyle>& roles() {
+    static const std::vector<RoleStyle> list = {
+        {"character_warrior", u8"举盾防守，盾击反攻", {145,73,51}, {248,229,203}},
+        {"character_ranger", u8"毒箭叠毒，抽牌追击", kMint, {224,237,214}},
+        {"character_mage", u8"聚能抽牌，火球爆发", {94,72,146}, {237,228,250}},
+        {"character_priest", u8"治疗伤势，为队友加盾", {147,85,66}, {255,230,220}}
+    };
+    return list;
+}
+
+inline const CharacterDefinition& definition(const RoleStyle& role) {
+    static const GameContentProvider content;
+    return *content.findCharacter(role.id);
+}
+
+inline Node* roleCard(Node* parent, size_t index, float y) {
+    const auto& style = roles()[index];
+    const auto& role = definition(style);
+    const float x = 640.f + (float(index) - roles().size() * .5f) * 264.f + 8.f;
+    auto card = panel(parent, Rect(x, y, 248, 318), kPanel);
+    card->setLocalZOrder(3);
+    outline(card, 248, 318, style.ink);
+    panel(card, Rect(2, 173, 244, 143), style.tint);
+    playerActor(card, Vec2(124, 245), style.id, 126, true);
+    centered(card, role.getName(), Rect(0, 132, 248, 40), 28, style.ink);
+    centered(card, u8"生命 " + std::to_string(role.getMaxHp()) + u8"    能量 " +
+        std::to_string(role.getMaxEnergy()), Rect(0, 101, 248, 30), 18);
+    centered(card, style.hint, Rect(0, 70, 248, 30), 17, kMuted);
+    return card;
 }
 } // namespace menuArt

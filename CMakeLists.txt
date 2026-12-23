@@ -344,6 +344,7 @@ if(BUILD_TESTING)
         Classes/Content/BanditBehavior.cpp
         Classes/Content/BanditLeaderBehavior.cpp
         Classes/Content/GameContentProvider.cpp
+        Classes/Content/ExtraContent.cpp
         Classes/Content/PoisonArcherBehavior.cpp
         Classes/Core/BattleEngine.cpp
         Classes/Core/BattleEventManager.cpp
@@ -388,23 +389,32 @@ if(BUILD_TESTING)
 
     add_test(NAME BattleSessionControllerTests COMMAND BattleSessionControllerTests)
 
-    add_executable(NetworkRunIntegrationTests
-        Tests/Adventure/NetworkRunIntegrationTests.cpp
+    set(CHAPTER_TEST_SOURCES
         Classes/Adventure/ChapterAdventure.cpp
-        Classes/Adventure/MultiplayerRunCoordinator.cpp
         Classes/Adventure/RunState.cpp
-        Classes/Network/AdventureActionCodec.cpp
-        Classes/Network/AdventureProtocolHandler.cpp
-        Classes/Network/AdventureStateCodec.cpp
-        Classes/Network/NetworkMessage.cpp
         Classes/Content/BanditBehavior.cpp
         Classes/Content/BanditLeaderBehavior.cpp
         Classes/Content/GameContentProvider.cpp
+        Classes/Content/ExtraContent.cpp
         Classes/Content/PoisonArcherBehavior.cpp
         Classes/Core/BattleEngine.cpp
         Classes/Core/BattleEventManager.cpp
         Classes/Core/EffectResolver.cpp
         Classes/Core/TurnManager.cpp
+    )
+    add_executable(ChapterIntegrationTests Tests/Adventure/ChapterIntegrationTests.cpp ${CHAPTER_TEST_SOURCES})
+    target_include_directories(ChapterIntegrationTests PRIVATE Classes)
+    target_compile_features(ChapterIntegrationTests PRIVATE cxx_std_17)
+    add_test(NAME ChapterIntegrationTests COMMAND ChapterIntegrationTests)
+
+    add_executable(NetworkRunIntegrationTests
+        Tests/Adventure/NetworkRunIntegrationTests.cpp
+        ${CHAPTER_TEST_SOURCES}
+        Classes/Adventure/MultiplayerRunCoordinator.cpp
+        Classes/Network/AdventureActionCodec.cpp
+        Classes/Network/AdventureProtocolHandler.cpp
+        Classes/Network/AdventureStateCodec.cpp
+        Classes/Network/NetworkMessage.cpp
     )
     target_include_directories(NetworkRunIntegrationTests
         PRIVATE Classes

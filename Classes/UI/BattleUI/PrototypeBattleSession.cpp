@@ -78,6 +78,7 @@ BattleViewState makeBattleView(const BattleState& snapshot,
         foundLocal = true;
         state.role = player.getCharacterId();
         state.playerName = character ? character->getName() : player.getCharacterId();
+        state.relicIds = player.getRelics();
         for (const auto& id : player.getRelics()) {
             const auto* relic = content.findRelic(id);
             if (!state.relicNames.empty()) state.relicNames += " / ";

@@ -50,12 +50,12 @@ void AdventureSessionController::update()
 
 bool AdventureSessionController::submitRewardChoice(
     const std::string& offerId,
-    const std::optional<CardId>& cardId,
+    const std::optional<CardId>& cardId, const RelicId& relicId,
     std::uint64_t requestId
 )
 {
     return submit(NetworkMessage(NetworkMessageType::RewardChoice, localPlayerId,
-        AdventureActionCodec::serializeRewardChoice({offerId, cardId}), requestId));
+        AdventureActionCodec::serializeRewardChoice({offerId, cardId, relicId}), requestId));
 }
 
 bool AdventureSessionController::selectNode(

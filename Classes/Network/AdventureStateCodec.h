@@ -12,6 +12,7 @@ struct AdventureSnapshot
     PlayerId viewerPlayerId;
     std::string rewardOfferId;
     std::vector<CardId> rewardCards;
+    std::vector<RelicId> rewardRelics;
     bool rewardSettled{false};
     bool allRewardsSettled{false};
     std::vector<std::string> availableNodeIds;

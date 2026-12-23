@@ -23,7 +23,6 @@ private:
     void renderResult();
     void enterNode(const std::string& nodeId);
     void chooseReward(const std::string& offerId, const CardId& cardId);
-    void skipReward(const std::string& offerId);
     bool inBattle() const;
     void layoutCanvas();
     void submit(tower::prototype::BattleAction action);

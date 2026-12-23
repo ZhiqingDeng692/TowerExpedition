@@ -1,3 +1,4 @@
+#include "Common/ChapterRelics.h"
 #if defined(_MSC_VER) && !defined(_SILENCE_CXX17_ITERATOR_BASE_CLASS_DEPRECATION_WARNING)
 #define _SILENCE_CXX17_ITERATOR_BASE_CLASS_DEPRECATION_WARNING
 #endif
@@ -47,7 +48,7 @@ bool phaseFromString(const std::string& value, RoomPhase& phase)
 
 bool hasPlayerFields(const rapidjson::Value& player)
 {
-    return player.IsObject() && player.MemberCount() == 4 &&
+    return player.IsObject() && player.MemberCount() == 5 && player.HasMember("starter") && player["starter"].IsString() &&
         player.HasMember("playerId") && player.HasMember("characterId") &&
         player.HasMember("host") && player.HasMember("ready");
 }
@@ -75,6 +76,7 @@ std::string RoomStateCodec::serialize(const RoomState& state)
             player.getCharacterId().data(),
             static_cast<rapidjson::SizeType>(player.getCharacterId().size())
         );
+        writer.Key("starter"); writer.String(player.getStarter().c_str());
         writer.Key("host");
         writer.Bool(player.isHost());
         writer.Key("ready");
@@ -162,14 +164,15 @@ std::optional<RoomSnapshot> RoomStateCodec::deserialize(
                 player["characterId"].GetStringLength()
             ),
             player["host"].GetBool(),
-            player["ready"].GetBool()
+            player["ready"].GetBool(),
+            std::string(player["starter"].GetString(), player["starter"].GetStringLength())
         };
         if (parsed.playerId.empty())
         {
             error = "Room player ID must not be empty.";
             return std::nullopt;
         }
-        if (parsed.ready && parsed.characterId.empty())
+        if (parsed.ready && (parsed.characterId.empty() || !chapterRelics::validStarter(parsed.starter)))
         {
             error = "A ready player must have a character.";
             return std::nullopt;

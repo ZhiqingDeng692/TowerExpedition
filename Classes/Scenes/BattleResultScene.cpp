@@ -1,3 +1,4 @@
+#include "UI/BattleUI/RelicMenu.h"
 #include "Scenes/BattleResultScene.h"
 
 #include "Scenes/BattleScene.h"
@@ -140,6 +141,7 @@ void BattleResultScene::renderAdventureState()
     }
     if (disconnected)
     {
+        removeChildByName("relicPicker");
         rewardNotice->setString(u8"队友已离开或连接已断开，请离开冒险。");
         rewardNotice->setTextColor(Color4B(kRed));
         return;
@@ -157,7 +159,7 @@ void BattleResultScene::renderAdventureState()
     }
     if (!state.rewardSettled)
     {
-        rewardNotice->setString(u8"选择一张牌加入你的牌组，或跳过本次奖励");
+        rewardNotice->setString(state.rewardRelics.empty() ? u8"选择一张牌加入你的牌组，或跳过选牌" : u8"选牌或跳过后，再挑选一件遗物");
         const float first = 640.f - (static_cast<float>(state.rewardCards.size()) - 1.f) * 193.f - 174.f;
         for (std::size_t i = 0; i < state.rewardCards.size(); ++i)
         {
@@ -169,7 +171,7 @@ void BattleResultScene::renderAdventureState()
                     chooseReward(offer, id);
                 });
         }
-        actionButton(actions, Rect(520, 31, 240, 50), u8"跳过这次奖励",
+        actionButton(actions, Rect(520, 31, 240, 50), u8"跳过选牌",
             [this, offer = state.rewardOfferId]() { chooseReward(offer, std::nullopt); });
         return;
     }
@@ -199,10 +201,18 @@ void BattleResultScene::renderAdventureState()
 void BattleResultScene::chooseReward(const std::string& offerId, const std::optional<CardId>& cardId)
 {
     if (pending || transitioning || disconnected) return;
-    const auto* card = cardId ? content.findCard(*cardId) : nullptr;
-    rewardSummary = card ? u8"「" + card->getName() + u8"」已加入你的牌组" : u8"已跳过本次奖励";
-    pending = session->submitRewardChoice(offerId, cardId, nextRequestId());
-    if (pending) renderAdventureState();
+    if (!session->getSnapshot()) return;
+    auto apply = [this, offerId, cardId](RelicId relic) {
+        if (pending || transitioning || disconnected) return;
+        const auto* card = cardId ? content.findCard(*cardId) : nullptr;
+        rewardSummary = card ? u8"「" + card->getName() + u8"」已加入你的牌组" : u8"已跳过选牌";
+        if (!relic.empty()) rewardSummary += u8" · 获得" + std::string(relicMenu::entry(relic).name);
+        pending = session->submitRewardChoice(offerId, cardId, relic, nextRequestId());
+        if (pending) renderAdventureState();
+    };
+    const auto& relics = session->getSnapshot()->rewardRelics;
+    if (relics.empty()) apply({});
+    else relicMenu::choose(this, relics, u8"战利品 · 选择你的遗物", apply);
 }
 
 void BattleResultScene::selectNode(const std::string& nodeId)

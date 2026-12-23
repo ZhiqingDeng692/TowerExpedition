@@ -1,3 +1,4 @@
+#include "UI/BattleUI/RelicMenu.h"
 #include "Scenes/RoomScene.h"
 
 #include "Scenes/ModeSelectScene.h"
@@ -23,10 +24,11 @@ std::string playerLine(const std::string& prefix, const RoomPlayerSnapshot* play
 {
     if (!player) return prefix + u8"    等待加入…";
     std::string role = u8"待选角";
-    if (player->characterId == "character_warrior") role = u8"战士";
-    if (player->characterId == "character_ranger") role = u8"游侠";
-    return prefix + (player->playerId == localId ? u8"（你） " : "   ") + player->playerId +
-        "    /    " + role + (player->ready ? u8"    已准备" : u8"    未准备");
+    for (const auto& style : roles())
+        if (player->characterId == style.id) role = definition(style).getName();
+    if (player->ready) role += " · " + std::string(relicMenu::entry(player->starter).name);
+    return prefix + (player->playerId == localId ? u8"（你）" : " ") + player->playerId +
+        "  /  " + role + (player->ready ? u8"  已准备" : u8"  未准备");
 }
 }
 
@@ -82,24 +84,29 @@ void RoomScene::buildRoomView()
     phaseLabel = centered(roomRoot, u8"双人冒险", Rect(290, 622, 700, 72), 38);
     hostPlayerLabel = centered(roomRoot, "", Rect(164, 542, 458, 66), 19);
     guestPlayerLabel = centered(roomRoot, "", Rect(658, 542, 458, 66), 19);
+    hostPlayerLabel->enableWrap(false);
+    guestPlayerLabel->enableWrap(false);
     hostPlayerLabel->setOverflow(Label::Overflow::SHRINK);
     guestPlayerLabel->setOverflow(Label::Overflow::SHRINK);
-    roleCard(roomRoot, 164, true);
-    roleCard(roomRoot, 658, false);
-    ironcladItem = actionButton(roomRoot, Rect(360, 300, 236, 52), u8"选择战士",
-        [this]() { selectIronclad(nullptr); });
-    silentItem = actionButton(roomRoot, Rect(854, 300, 236, 52), u8"选择游侠",
-        [this]() { selectSilent(nullptr); });
-    panel(roomRoot, Rect(164, 201, 952, 56), kPanel);
-    statusLabel = centered(roomRoot, "", Rect(176, 201, 928, 56), 18, kMint);
+    for (size_t i = 0; i < roles().size(); ++i) {
+        const auto& style = roles()[i];
+        auto card = roleCard(roomRoot, i, 222);
+        roleItems.push_back(actionButton(card, Rect(14, 14, 220, 46), u8"选择" + definition(style).getName(),
+            [this, id = style.id]() {
+                if (session) session->submitCommand(NetworkMessageType::SelectCharacter, id, nextRequestId());
+            }));
+    }
+    panel(roomRoot, Rect(164, 157, 952, 52), kPanel);
+    statusLabel = centered(roomRoot, "", Rect(176, 157, 928, 52), 18, kMint);
     statusLabel->setOverflow(Label::Overflow::SHRINK);
-    actionButton(roomRoot, Rect(164, 114, 200, 54), u8"离开房间", [this]() { leaveRoom(nullptr); });
-    readyItem = actionButton(roomRoot, Rect(576, 114, 252, 54), u8"准备",
+    actionButton(roomRoot, Rect(164, 82, 200, 54), u8"离开房间", [this]() { leaveRoom(nullptr); });
+    readyItem = actionButton(roomRoot, Rect(576, 82, 252, 54), u8"准备",
         [this]() { toggleReady(nullptr); });
-    startItem = actionButton(roomRoot, Rect(852, 114, 264, 54), u8"开始冒险",
+    startItem = actionButton(roomRoot, Rect(852, 82, 264, 54), u8"开始冒险",
         [this]() { startGame(nullptr); });
-    for (auto item : {ironcladItem, silentItem, readyItem, startItem})
-        item->setTouchEnabled(false);
+    for (auto item : roleItems) item->setTouchEnabled(false);
+    readyItem->setTouchEnabled(false);
+    startItem->setTouchEnabled(false);
 }
 
 ui::EditBox* RoomScene::createInput(
@@ -144,10 +151,9 @@ void RoomScene::hostRoom(Ref*)
     joinSent = false;
     leaving = false;
     network = std::make_unique<NetworkManager>();
-    roomManager = std::make_unique<RoomManager>(
-        activePlayerId,
-        std::vector<std::string>{"character_warrior", "character_ranger"}
-    );
+    std::vector<CharacterId> allowed;
+    for (const auto& style : roles()) allowed.push_back(style.id);
+    roomManager = std::make_unique<RoomManager>(activePlayerId, std::move(allowed));
     protocolHandler = std::make_unique<RoomProtocolHandler>(
         *roomManager,
         activePlayerId
@@ -168,8 +174,8 @@ void RoomScene::hostRoom(Ref*)
     hostPlayerLabel->setString(u8"房主（你）  " + activePlayerId);
     guestPlayerLabel->setString(u8"队友    等待加入…");
     setStatus(u8"正在创建房间…", Color4B(kAmber));
-    styleButton(ironcladItem, u8"选择战士", true);
-    styleButton(silentItem, u8"选择游侠", true);
+    for (size_t i = 0; i < roles().size(); ++i)
+        styleButton(roleItems[i], u8"选择" + definition(roles()[i]).getName(), true);
     styleButton(readyItem, u8"准备", false);
     styleButton(startItem, u8"开始冒险", false);
 }
@@ -208,34 +214,10 @@ void RoomScene::joinRoom(Ref*)
     hostPlayerLabel->setString(u8"房主    正在连接…");
     guestPlayerLabel->setString(u8"队友（你）  " + activePlayerId);
     setStatus(u8"正在连接 " + address + "…", Color4B(kAmber));
-    styleButton(ironcladItem, u8"选择战士", false);
-    styleButton(silentItem, u8"选择游侠", false);
+    for (size_t i = 0; i < roles().size(); ++i)
+        styleButton(roleItems[i], u8"选择" + definition(roles()[i]).getName(), false);
     styleButton(readyItem, u8"准备", false);
     styleButton(startItem, u8"等待房主开始", false);
-}
-
-void RoomScene::selectIronclad(Ref*)
-{
-    if (session)
-    {
-        session->submitCommand(
-            NetworkMessageType::SelectCharacter,
-            "character_warrior",
-            nextRequestId()
-        );
-    }
-}
-
-void RoomScene::selectSilent(Ref*)
-{
-    if (session)
-    {
-        session->submitCommand(
-            NetworkMessageType::SelectCharacter,
-            "character_ranger",
-            nextRequestId()
-        );
-    }
 }
 
 void RoomScene::toggleReady(Ref*)
@@ -256,11 +238,14 @@ void RoomScene::toggleReady(Ref*)
     {
         return;
     }
-    session->submitCommand(
-        local->ready ? NetworkMessageType::CancelReady : NetworkMessageType::Ready,
-        "",
-        nextRequestId()
-    );
+    if (local->ready) {
+        session->submitCommand(NetworkMessageType::CancelReady, "", nextRequestId());
+        return;
+    }
+    relicMenu::choose(roomRoot, chapterRelics::choices(0), u8"准备出发 · 选择初始遗物",
+        [this](RelicId starter) {
+            if (session) session->submitCommand(NetworkMessageType::Ready, starter, nextRequestId());
+        });
 }
 
 void RoomScene::startGame(Ref*)
@@ -345,10 +330,12 @@ void RoomScene::handleSessionEvents()
         case RoomSessionEventType::StaleStateIgnored:
             break;
         case RoomSessionEventType::Disconnected:
+            roomRoot->removeChildByName("relicPicker");
             refreshRoomView();
             setStatus(u8"连接已断开，请离开房间后重新连接。", Color4B(kRed));
-            for (auto item : {ironcladItem, silentItem, readyItem, startItem})
-                item->setTouchEnabled(false);
+            for (auto item : roleItems) item->setTouchEnabled(false);
+            readyItem->setTouchEnabled(false);
+            startItem->setTouchEnabled(false);
             break;
         case RoomSessionEventType::Error:
             setStatus(u8"网络连接失败 · " + event.detail, Color4B(kRed));
@@ -383,10 +370,6 @@ void RoomScene::refreshRoomView()
         }
     }
 
-    const bool hostOnRight = (host && host->characterId == "character_ranger") ||
-                             (guest && guest->characterId == "character_warrior");
-    hostPlayerLabel->setPositionX(hostOnRight ? 658.f : 164.f);
-    guestPlayerLabel->setPositionX(hostOnRight ? 164.f : 658.f);
     hostPlayerLabel->setString(playerLine(u8"房主", host, activePlayerId));
     guestPlayerLabel->setString(playerLine(u8"成员", guest, activePlayerId));
     if (room.phase == RoomPhase::InGame)
@@ -407,8 +390,8 @@ void RoomScene::refreshRoomView()
                     waiting && local && !taken, mine);
         if (mine) item->setTouchEnabled(false);
     };
-    updateRole(ironcladItem, "character_warrior", u8"选择战士");
-    updateRole(silentItem, "character_ranger", u8"选择游侠");
+    for (size_t i = 0; i < roles().size(); ++i)
+        updateRole(roleItems[i], roles()[i].id, u8"选择" + definition(roles()[i]).getName());
     styleButton(readyItem, local && local->ready ? u8"取消准备" : u8"准备",
                 waiting && hasLocalCharacter, local && !local->ready);
 
@@ -425,7 +408,7 @@ void RoomScene::refreshRoomView()
     if (!waiting) setStatus(u8"房间已关闭，请离开后重新连接。", Color4B(kRed));
     else if (!partner) setStatus(u8"等待队友加入，你可以先选择角色。", Color4B(kMint));
     else if (!hasLocalCharacter) setStatus(u8"请选择一个角色，两位玩家需要选择不同的职业。", Color4B(kMint));
-    else if (!local->ready) setStatus(u8"选好角色后点击准备。", Color4B(kMint));
+    else if (!local->ready) setStatus(u8"点击准备选择初始遗物。", Color4B(kMint));
     else if (!partner->ready) setStatus(u8"你已准备，正在等待队友。", Color4B(kMint));
     else setStatus(hosting ? u8"两人都已准备，可以开始冒险了！" : u8"两人都已准备，等待房主开始。", Color4B(kMint));
 }

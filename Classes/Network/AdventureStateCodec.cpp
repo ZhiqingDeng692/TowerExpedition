@@ -19,6 +19,9 @@ std::string AdventureStateCodec::serialize(const AdventureSnapshot& snapshot)
     writer.Key("rewardCards"); writer.StartArray();
     for (const auto& card : snapshot.rewardCards) writer.String(card.c_str());
     writer.EndArray();
+    writer.Key("rewardRelics"); writer.StartArray();
+    for (const auto& relic : snapshot.rewardRelics) writer.String(relic.c_str());
+    writer.EndArray();
     writer.Key("rewardSettled"); writer.Bool(snapshot.rewardSettled);
     writer.Key("allRewardsSettled"); writer.Bool(snapshot.allRewardsSettled);
     writer.Key("availableNodeIds"); writer.StartArray();
@@ -38,7 +41,8 @@ std::optional<AdventureSnapshot> AdventureStateCodec::deserialize(
     error.clear();
     rapidjson::Document d;
     d.Parse(payload.data(), payload.size());
-    if (d.HasParseError() || !d.IsObject() || d.MemberCount() != 8 ||
+    if (d.HasParseError() || !d.IsObject() || d.MemberCount() != 9 ||
+        !d.HasMember("rewardRelics") || !d["rewardRelics"].IsArray() ||
         !d.HasMember("viewerPlayerId") || !d["viewerPlayerId"].IsString() ||
         !d.HasMember("rewardOfferId") || !d["rewardOfferId"].IsString() ||
         !d.HasMember("rewardCards") || !d["rewardCards"].IsArray() ||
@@ -63,13 +67,18 @@ std::optional<AdventureSnapshot> AdventureStateCodec::deserialize(
         if (!value.IsString()) { error = "Reward card IDs must be strings."; return std::nullopt; }
         result.rewardCards.emplace_back(value.GetString(), value.GetStringLength());
     }
+    for (const auto& value : d["rewardRelics"].GetArray())
+    {
+        if (!value.IsString()) { error = "Invalid relic ID."; return std::nullopt; }
+        result.rewardRelics.emplace_back(value.GetString(), value.GetStringLength());
+    }
     for (const auto& value : d["availableNodeIds"].GetArray())
     {
         if (!value.IsString()) { error = "Adventure node IDs must be strings."; return std::nullopt; }
         result.availableNodeIds.emplace_back(value.GetString(), value.GetStringLength());
     }
     if (result.viewerPlayerId.empty() ||
-        (result.rewardSettled && (!result.rewardOfferId.empty() || !result.rewardCards.empty())) ||
+        (result.rewardSettled && (!result.rewardOfferId.empty() || !result.rewardCards.empty() || !result.rewardRelics.empty())) ||
         (result.nextBattleReady && result.selectedNodeId.empty()))
     {
         error = "Adventure snapshot fields are inconsistent.";

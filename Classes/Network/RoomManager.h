@@ -63,7 +63,7 @@ public:
         const std::string& playerId,
         const std::string& characterId
     );
-    RoomResult setReady(const std::string& playerId, bool ready);
+    RoomResult setReady(const std::string& playerId, bool ready, const std::string& starter = {});
     RoomResult startGame(const std::string& requesterId);
     bool canStart() const;
 

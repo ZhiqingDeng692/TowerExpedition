@@ -61,7 +61,7 @@ AdventureProtocolResult AdventureProtocolHandler::handle(const NetworkMessage& r
         const auto choice = AdventureActionCodec::deserializeRewardChoice(request.getPayload(), error);
         if (!choice) return reject(request, "INVALID_REWARD_CHOICE", error);
         const auto result = coordinator.chooseReward(
-            request.getPlayerId(), choice->offerId, choice->cardId);
+            request.getPlayerId(), choice->offerId, choice->cardId, choice->relicId);
         if (!result.accepted) return reject(request, "REWARD_REJECTED", result.message);
         ++stateVersion;
         return {true, true, result.message,
@@ -106,6 +106,7 @@ NetworkMessage AdventureProtocolHandler::makeSnapshotFor(
     {
         snapshot.rewardOfferId = reward->offerId;
         snapshot.rewardCards = reward->cards;
+        snapshot.rewardRelics = reward->relics;
     }
     snapshot.allRewardsSettled = coordinator.rewardsSettled();
     for (const auto& nodeId : coordinator.availableNodeIds())

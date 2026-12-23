@@ -71,18 +71,18 @@ std::optional<PlayerRewardView> MultiplayerRunCoordinator::rewardFor(
     if (!run) return std::nullopt;
     if (run->phase() != RunPhase::Reward)
         return PlayerRewardView{playerId, "", {}, true};
-    return PlayerRewardView{playerId, run->reward().id, run->reward().cards, false};
+    return PlayerRewardView{playerId, run->reward().id, run->reward().cards, false, run->reward().relics};
 }
 
 RunFeedback MultiplayerRunCoordinator::chooseReward(
     const PlayerId& playerId,
     const std::string& offerId,
-    const std::optional<CardId>& cardId
+    const std::optional<CardId>& cardId, const RelicId& relic
 )
 {
     RunState* run = findRun(playerId);
     if (!run) return {false, "Unknown multiplayer reward player."};
-    return cardId ? run->chooseReward(offerId, *cardId) : run->skipReward(offerId);
+    return cardId ? run->chooseReward(offerId, *cardId, relic) : run->skipReward(offerId, relic);
 }
 
 bool MultiplayerRunCoordinator::rewardsSettled() const

@@ -105,11 +105,11 @@ inline void previewActor(Node* parent, const Vec2& center, const std::string& pa
 }
 
 inline void playerActor(Node* parent, const Vec2& center, const CharacterId& role, float height, bool alive) {
-    if (role != "character_warrior" && role != "character_ranger") {
+    if (role.compare(0, 10, "character_") != 0) {
         previewActor(parent, center, "LocalPreview/sprout/player.png", 16, 16, 4, height / 16, alive, true);
         return;
     }
-    const char* path = role == "character_warrior" ? "Characters/warrior.png" : "Characters/ranger.png";
+    const auto path = "Characters/" + role.substr(10) + ".png";
     auto sprite = Sprite::create(path);
     if (!sprite) {
         portrait(parent, center, kMuted);

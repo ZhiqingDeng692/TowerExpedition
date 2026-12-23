@@ -20,7 +20,7 @@ struct MapNode {
     std::vector<std::string> next;
     BattleConfig battle;
     NodeStatus status = NodeStatus::Locked;
-    RelicId relicReward{};
+    std::vector<RelicId> relicRewards;
     int floor = 0;
     int lane = 0;
 };
@@ -28,6 +28,7 @@ struct MapNode {
 struct RewardOffer {
     std::string id;
     std::vector<CardId> cards;
+    std::vector<RelicId> relics;
 };
 
 struct RunFeedback {
@@ -49,13 +50,13 @@ public:
     RunFeedback enterNode(const std::string& nodeId);
     RunFeedback finishBattle(const BattleState& snapshot);
     // offerId guards delayed or duplicate clicks, including clicks from a previous run.
-    RunFeedback chooseReward(const std::string& offerId, const CardId& cardId);
-    RunFeedback skipReward(const std::string& offerId);
+    RunFeedback chooseReward(const std::string& offerId, const CardId& cardId, const RelicId& relic = {});
+    RunFeedback skipReward(const std::string& offerId, const RelicId& relic = {});
 
 private:
     void completeNode();
     void openOffer();
-    RunFeedback consumeReward(const std::string& offerId, const CardId* cardId);
+    RunFeedback consumeReward(const std::string& offerId, const CardId* cardId, const RelicId& relic);
     std::shared_ptr<const IBattleContentProvider> content_;
     std::vector<PlayerState> players_;
     std::vector<MapNode> nodes_;

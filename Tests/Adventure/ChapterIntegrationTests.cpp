@@ -71,7 +71,7 @@ void checkChapter(const CharacterId& role, const std::string& firstNode, int hp)
     const auto first = run->reward();
     assert(std::set<CardId>(first.cards.begin(), first.cards.end()).size() == 3 && first.cards.size() == 3);
     for (const auto& id : first.cards) assert(content->findCard(id));
-    assert(run->skipReward(first.id).accepted);
+    assert(run->skipReward(first.id, "relic_guard_badge").accepted);
     assert(run->players().front().getRelics().back() == "relic_guard_badge");
     assert(!run->enterNode("fort").accepted);
     assert(run->enterNode(firstNode == "path" ? "pass" : "ravine").accepted);
@@ -79,7 +79,7 @@ void checkChapter(const CharacterId& role, const std::string& firstNode, int hp)
     const int remaining = role == "character_warrior" ? 20 : hp - 1;
     assert(run->finishBattle(wonAtHp(run->players().front(), remaining)).accepted);
     const auto second = run->reward();
-    assert(run->chooseReward(second.id, second.cards.front()).accepted);
+    assert(run->chooseReward(second.id, second.cards.front(), "relic_poison_device").accepted);
     assert(!run->skipReward(second.id).accepted);
     const auto& player = run->players().front();
     assert(player.getDeck().size() == 11 && player.getDeck().back() == second.cards.front());

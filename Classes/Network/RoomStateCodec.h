@@ -14,6 +14,7 @@ struct RoomPlayerSnapshot
     std::string characterId;
     bool host{false};
     bool ready{false};
+    std::string starter;
 };
 
 struct RoomSnapshot

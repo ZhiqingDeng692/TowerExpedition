@@ -17,6 +17,7 @@ struct PlayerRewardView
     std::string offerId;
     std::vector<CardId> cards;
     bool settled{false};
+    std::vector<RelicId> relics;
 };
 
 // Host-authoritative adapter that composes one of C's RunState instances per
@@ -35,7 +36,7 @@ public:
     RunFeedback chooseReward(
         const PlayerId& playerId,
         const std::string& offerId,
-        const std::optional<CardId>& cardId
+        const std::optional<CardId>& cardId, const RelicId& relic = {}
     );
     bool rewardsSettled() const;
     std::vector<std::string> availableNodeIds() const;

@@ -19,6 +19,7 @@ public:
 
     const std::string& getPlayerId() const;
     const std::string& getCharacterId() const;
+    const std::string& getStarter() const { return starter; }
     bool isHost() const;
     bool isReady() const;
 
@@ -27,6 +28,7 @@ private:
 
     std::string playerId;
     std::string characterId;
+    std::string starter;
     bool host;
     bool ready{false};
 };
