@@ -1,4 +1,5 @@
 #include "GameContentProvider.h"
+#include "ExtraContent.h"
 
 GameContentProvider::GameContentProvider()
 {
@@ -423,6 +424,7 @@ GameContentProvider::GameContentProvider()
             )
         )
     );
+    ExtraContent::registerContent(cards, characters, relics);
 }
 
 const CardDefinition* GameContentProvider::findCard(
@@ -499,8 +501,6 @@ const IEnemyBehavior* GameContentProvider::findEnemyBehavior(
     {
         return &banditLeaderBehavior;
     }
-
-
     // 其他未实现的敌人行为
     return nullptr;
 }
