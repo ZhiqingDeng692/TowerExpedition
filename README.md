@@ -47,11 +47,13 @@
 
 双人模式默认从「桥头山贼」出发。两人分别持有自己的手牌、能量和遗物，轮流出牌。战斗结束时点击右上角查看结算。若连接中断，请返回模式选择并重新建房。
 
-同一台电脑开两个窗口调试时，加入者可填 `127.0.0.1`。两台电脑联机时，这个地址会指向加入者自己的电脑。连接失败时先检查房间是否已建立、双方端口是否一致，以及 Windows 防火墙是否允许游戏在专用网络通信。房主建房后，加入者可用以下命令确认 TCP 端口是否可达。
+同一台电脑开两个窗口调试时，加入者可填 `127.0.0.1`。两台电脑联机时，这个地址会指向加入者自己的电脑。连接失败时先检查房间是否已建立、双方端口是否一致，以及 Windows 防火墙是否允许游戏在专用网络通信。如果出现 WinSock 10061，请先核对房主当前的 IPv4 和端口。房主保持在等待界面，在自己的 PowerShell 运行下列命令，确认相应端口处于监听状态。改过端口时同步替换命令中的数字。
 
 ```powershell
-Test-NetConnection -ComputerName 192.168.1.23 -Port 34567
+Get-NetTCPConnection -LocalPort 34567 -State Listen
 ```
+
+[房主网络线程](Classes/Network/NetworkManager.cpp) 接受一个连接后进入接收循环。用 `Test-NetConnection -Port` 探测可能占用这一次连接。如果已做探测，请退出房间、重新建房，再用游戏加入。
 
 <a id="build"></a>
 
@@ -88,7 +90,14 @@ Push-Location .\build-win32\bin\TowerExpedition\Release
 Pop-Location
 ```
 
-打包时保留 Release 目录中的可执行文件、DLL 和资源目录结构。将压缩包解压到工程目录之外，检查菜单、角色图片、文字及房间输入框能否正常显示。
+**提交用压缩包**　Git 忽略了可选图集，直接克隆会看到简化场地及占位图。准备完整画面时，在项目根目录使用 Python 3 运行以下命令。已有完整图集与清单时可跳过第一条。打包脚本读取上面的 Win32 Release 目录及 Visual Studio 2022 的 x86 Redist 目录。
+
+```powershell
+python Tools/prepare-local-art.py
+python Tools/package-win32.py --build build-win32
+```
+
+将生成的 `build-win32/TowerExpedition-Win32.zip` 完整解压到项目外，双击 TowerExpedition.exe。保留 DLL、Resources、CREDITS.md 及许可目录。C 在本机独立解压后已检查主菜单、房间输入框、四职业选角和单人首战。跨设备联机需在两台设备上另行核查。
 
 <a id="rules"></a>
 
@@ -102,6 +111,13 @@ Pop-Location
 | 游侠 | 70 | 3 | 毒箭、毒雾弹 | 毒箭先造成 4 点伤害，再叠加 2 层中毒。毒雾弹直接叠加 4 层 |
 | 法师 | 65 | 3 | 火球术、聚能 | 奥术回响使费用至少为 2 的法师专属牌额外抽 1 张牌。聚能可补充 1 点能量 |
 | 牧师 | 72 | 3 | 治疗术、惩击 | 祝福使治疗牌额外给予同一目标 2 点护盾，满生命也能获得护盾 |
+
+**职业机制与策略差异**
+
+- **战士**擅长在进攻时积累护盾。面对即将发动攻击的敌人，可以用「盾击」同时造成伤害并获得护盾。若预计受到的伤害较高，可改用「坚守」获得更多护盾。
+- **游侠**擅长叠加中毒，利用中毒绕过护盾的特点持续消耗敌人的生命。面对高护盾敌人时，可优先用「毒雾弹」叠毒。面对生命较低且没有护盾的敌人时，可用「毒箭」争取在敌人行动前将其击败。
+- **法师**通过「奥术回响」在使用高费专属牌后补充手牌。例如，打出「火球术」先造成 15 点伤害，再尝试抽 1 张牌。能量不足时，可先用「聚能」补充能量，再打出高费牌。
+- **牧师**通过「祝福」为治疗目标额外提供护盾。双人战斗中，可以治疗受伤的队友，也可以根据敌人意图，提前为生命已满但即将受到攻击的队友加盾。
 
 | 敌人 | 基础生命 | 初始意图 |
 | --- | ---: | --- |
@@ -127,11 +143,15 @@ Pop-Location
 | 直接伤害 | 护盾先抵消等量伤害，超出护盾的部分扣生命，生命最低为 0 |
 | 护盾 | 多次获得时累加。战斗中跨轮保留，直到受到直接伤害被消耗。战后领取奖励时清零，中毒也随之清除 |
 | 中毒 | 层数累加。自身行动开始时绕过护盾，按当前层数直接扣生命，再减少 1 层 |
+| 治疗 | 恢复后的生命值不能超过生命上限。牧师的「治疗术」先为目标恢复最多 3 点生命，再为同一目标增加 2 点护盾。即使目标生命已满，仍可获得护盾 |
+| 恢复能量 | 先扣除出牌费用，再结算恢复能量的效果。恢复后的能量不能超过能量上限。例如「聚能」消耗 0 点能量，恢复 1 点能量 |
 | 抽牌 | 开局洗牌后抽 5 张。换轮时将剩余手牌放入弃牌堆，重新抽 5 张。抽牌堆耗尽时将弃牌洗回，两堆都空则停止。卡牌或遗物触发的额外抽牌只取当前抽牌堆中的牌，耗尽即停 |
 
 例如，敌人有 12 点生命和 5 点护盾。游侠打出「毒箭」后，敌人剩余 1 点护盾、12 点生命，并获得 2 层中毒。若期间没有其他效果，敌人行动前生命降至 10，护盾仍为 1，中毒剩余 1 层。
 
 ## 七、遗物触发与联动
+
+[遗物候选表](Classes/Common/ChapterRelics.h) 由单人和联机共用。开局在行军背包和铁盔中选一件。第一战后从守护徽章、飞刀、旅行药箱中选一件，第二战后从毒针机关、小圆盾中选一件。前两次可以跳过选牌，仍须选遗物。选错时可在遗物页点「返回重选」。第三层起可以同时携带三件遗物，悬停战斗界面右上方的图标可查看效果。联机双方可携带相同遗物。
 
 | 遗物 | 触发时机 | 效果 |
 | --- | --- | --- |
@@ -165,12 +185,14 @@ Pop-Location
 
 | 成员 | 负责模块 | 主要工作 |
 |---|---|---|
-| 邓芷晴2551481 | 战斗规则（Core） | 战斗流程、回合管理、能量管理、伤害计算及效果结算 |
-| 张晋宁2552837 | 战斗内容（Content） | 角色、卡牌、遗物、敌人及相关游戏内容 |
-| 谢怡萱2553149 | 冒险与战斗界面（Adventure、Scenes、UI） | 地图系统、冒险流程、战斗场景及界面交互 |
-| 张慧娴2554162 | 联机与入口界面（Network、Scenes、UI） | TCP 通信、房间管理、消息协议、主菜单及结算界面 |
+| A:邓芷晴2551481 | 战斗规则（Core） | 战斗流程、回合管理、能量管理、伤害计算及效果结算 |
+| B:张晋宁2552837 | 战斗内容（Content） | 角色、卡牌、遗物、敌人及相关游戏内容 |
+| C:谢怡萱2553149 | 冒险与战斗界面（Adventure、Scenes、UI） | 分支地图、冒险进度、战后奖励及单人和联机战斗界面 |
+| D:张慧娴2554162 | 联机与入口界面（Network、Scenes、UI） | TCP 通信、房间管理、消息协议、主菜单及结算界面 |
 
 团队代码集中在 `Classes/`，其中 `Common/` 存放跨模块共用的类型和接口。游戏资源位于 `Resources/`，引擎单独放在 `cocos2d/`。根目录的 `CMakeLists.txt` 负责构建。
+
+**集成过程**　D 在 [4bb02b7](https://github.com/ZhiqingDeng692/TowerExpedition/commit/4bb02b7) 接入联机奖励和下一战。C 在 [1ef2e5d](https://github.com/ZhiqingDeng692/TowerExpedition/commit/1ef2e5d) 统一单人和双人战斗界面，在 [9d5e9a3](https://github.com/ZhiqingDeng692/TowerExpedition/commit/9d5e9a3) 接入 B 的法师、牧师及遗物选择。早期地图原型中的商店和营火已移除，正式章节为固定分支战斗地图。
 
 ### 从操作定位源码
 
@@ -181,6 +203,8 @@ Pop-Location
 | 同一时机的遗物如何排序 | [BattleEventManager.cpp](Classes/Core/BattleEventManager.cpp) | `processEvent` 如何选择持有者并遍历遗物 |
 | 为什么首领改变行动 | [BanditLeaderBehavior.cpp](Classes/Content/BanditLeaderBehavior.cpp) | `selectIntent` 对轮数和生命比例的判断 |
 | 角色专属牌如何定义 | [GameContentProvider.cpp](Classes/Content/GameContentProvider.cpp)、[ExtraContent.cpp](Classes/Content/ExtraContent.cpp) | 卡牌费用、目标和效果列表，法师与牧师的附加效果 |
+| 如何区分选牌、拖放和取消 | [BattleBoard.cpp](Classes/UI/BattleUI/BattleBoard.cpp) | 依据卡牌实例 ID 和松手位置确定操作，目标无效时取消拖动 |
+| 如何显示同一场战斗 | [PrototypeBattleSession.cpp](Classes/UI/BattleUI/PrototypeBattleSession.cpp) | `makeBattleView` 根据本地玩家 ID 区分本人和队友，生成界面所需数据 |
 | 奖励如何带到下一战 | [RunState.cpp](Classes/Adventure/RunState.cpp) | `finishBattle` 接收快照，`consumeReward` 更新卡组和遗物 |
 | 双人模式如何避免重复操作 | [BattleScene.cpp](Classes/Scenes/BattleScene.cpp)、[BattleSnapshotStore.cpp](Classes/Network/BattleSnapshotStore.cpp) | 等待响应时的操作限制和快照版本检查 |
 
@@ -228,11 +252,19 @@ sequenceDiagram
 
 联机时，`BattleSessionController` 区分房主和客户端。房主通过 `BattleProtocolHandler` 处理操作请求，客户端接收操作拒绝消息或战斗快照。`BattleSnapshotStore` 按版本检查快照，过期快照不会覆盖较新的战场状态。
 
+### 单人和双人如何共用战斗界面
+
+单人模式由 [BattlePrototypeScene](Classes/Scenes/BattlePrototypeScene.cpp) 通过战斗会话读取本地状态，双人模式由 [BattleScene](Classes/Scenes/BattleScene.cpp) 读取同步快照。两条流程都调用 `makeBattleView`，按本地玩家 ID 整理手牌、能量、遗物、队友和敌人意图，再交给同一个 `BattleBoard` 显示。单人画面中间展示操作日志，双人画面在同一位置展示队友状态。
+
+以拖动「治疗术」为例，界面记录按下的卡牌实例，松手时检查目标区域和能量。拖到敌人或空白处会提示目标无效并回手。拖到自己或存活队友身上时，界面提交卡牌实例 ID 和目标玩家 ID。单人由本地控制器校验，联机由房主校验并同步结算结果。界面依据返回的状态刷新生命、护盾与手牌。
+
 ### 跨场景的状态传递
 
-单机入口 `BattlePrototypeScene` 负责正式章节和练习模式的切换。[ChapterAdventure](Classes/Adventure/ChapterAdventure.cpp) 定义路线、敌人和角色奖励池，[RunState](Classes/Adventure/RunState.cpp) 保存当前节点、角色和待领取的奖励。奖励带有唯一标识，领取或跳过之后，同一份奖励不能再次提交。
+单机入口 `BattlePrototypeScene` 负责正式章节和练习模式的切换。[ChapterAdventure](Classes/Adventure/ChapterAdventure.cpp) 定义路线、敌人和角色奖励池，[RunState](Classes/Adventure/RunState.cpp) 保存当前节点、角色和待领取的奖励。每份奖励都有唯一编号。前两战先暂存选牌结果，玩家可在遗物页返回重选。确认遗物后，冒险层检查阶段、奖励编号、卡牌和遗物候选，全部通过才一起更新牌组和遗物。重复提交同一编号会被拒绝。下一战保留生命、永久牌组和遗物，重置护盾、中毒与临时牌堆。
 
 双人模式下，[MultiplayerRunCoordinator](Classes/Adventure/MultiplayerRunCoordinator.cpp) 为两名玩家各维护一份冒险进度。战斗结束后按玩家 ID 分配结算结果，双方分别处理奖励。[AdventureProtocolHandler](Classes/Network/AdventureProtocolHandler.cpp) 校验房主身份和可达节点，随后两名玩家进入同一场战斗。
+
+例如，法师带铁盔开局，首战后选择新牌和飞刀。下一战从 11 张牌中抽取起手牌，铁盔重新提供 8 点护盾。若在遗物页返回改为跳过选牌，最终只领取飞刀，牌组仍有 10 张。
 
 ## 十一、C++ 设计选择
 
@@ -264,7 +296,9 @@ ctest --test-dir build-win32 -C Debug --output-on-failure
 
 针对 [主分支提交 56fa492](https://github.com/ZhiqingDeng692/TowerExpedition/commit/56fa492f97fc905346c6a7df2c98a666f112dc7b)，在 Linux 上按 CMake 列出的源文件用 GCC 单独编译并运行了上述 8 个测试程序，全部通过。单人章节和房间管理两项直接使用原始源码。其余 6 项依赖随引擎提供的 RapidJSON，测试时在临时头文件副本中将试图修改只读成员的 `GenericStringRef::operator=` 标记为 `= delete`。此调整仅用于本次 GCC 验证，仓库中的引擎文件保持原样。
 
-这些结果覆盖规则和协议，不包含 Windows 图形程序构建、交互及双机实测。单人章节用例通过构造胜利快照检查跨场景状态传递，实际通关过程可按下表演示。
+上述 Linux 测试覆盖规则和协议，不包含 Windows 图形程序构建、交互及双机实测。单人章节用例通过构造胜利快照检查跨场景状态传递，实际通关过程可按下表演示。
+
+**Windows 版核查**　C 在 Windows 11、Visual Studio 2022、CMake 4.2.8、Win32 Debug 下验证了 [9d5e9a3](https://github.com/ZhiqingDeng692/TowerExpedition/commit/9d5e9a3) 的 8 组 CTest，全部通过。本机双窗口实测了不同职业分别携带行军背包和铁盔进入战斗。切换为系统字体后，另行打包 Win32 Release，独立解压并检查了第四节所列界面。两台设备上的联机战斗、双人整章通关仍待实测。
 
 ### 手动演示
 
@@ -278,6 +312,8 @@ ctest --test-dir build-win32 -C Debug --output-on-failure
 | 整章联机 | 双方分别选择奖励，房主选择后续路线，持续至首领战 | 路线相同，各自的牌组和遗物独立保留 |
 | 多遗物联动 | 按第七节示例打出毒雾弹并结束回合 | 出牌后检查护盾和中毒层数，换轮后检查敌人生命及剩余中毒层数 |
 | 回合开始阵亡 | 让生命不高于中毒层数的单位开始行动 | 该单位无法再行动，仍有其他存活单位时继续推进 |
+| 返回重选 | 第一战选牌，进入遗物页后返回重选，随后跳过选牌并选飞刀 | 地图显示 10 张牌并新增飞刀，第一次选中的牌没有提前加入 |
+| 单人和联机遗物 | 选择铁盔或背包开局，在战斗中悬停图标 | 铁盔开局 8 盾、5 张手牌。背包开局 7 张手牌，翻页可看剩余两张 |
 | 冒险牌组 | 第一战后选牌，第二战后跳过选牌，分别查看地图侧栏 | 卡组由 10 张增至 11 张，跳过后仍为 11 张。可在下一战抽到新牌 |
 | 双机同步 | 按第三节建立房间，双方各出一张牌，继续至结算 | 比较两端行动者、敌人生命、中毒层数和胜负 |
 | 快照版本 | 调试时先应用较新快照，再提交较旧版本 | 收到 `StaleSnapshotIgnored`，显示状态不回退 |
@@ -292,6 +328,7 @@ ctest --test-dir build-win32 -C Debug --output-on-failure
 git shortlog -sn --all --no-merges
 git log --oneline --graph --decorate --all -30
 git log --oneline -- Classes/Core
+git log --oneline -- Classes/Adventure Classes/Scenes Classes/UI/BattleUI Tests/Adventure
 ```
 
 ## 十三、参考来源、许可与 AI 使用
@@ -304,9 +341,85 @@ git log --oneline -- Classes/Core
 ### 依赖与素材
 
 - 引擎代码与团队的 `Classes/` 分目录存放。参见 [Cocos2d-x 许可](cocos2d/licenses/LICENSE_cocos2d-x.txt)和[随附组件许可](cocos2d/licenses/)。网络消息使用[引擎内置 RapidJSON](cocos2d/external/json/) 进行 JSON 编解码，核心代码采用 MIT 许可。
-- 练习场景的可选本地预览使用 Cup Nooble 的 [Sprout Lands Basic](https://cupnooble.itch.io/sprout-lands-asset-pack) 绘制角色和场地，按作者许可限非商业使用并署名。敌人动画使用 Faultbox 的 [Pocket Witch Slimes](https://faultbox.itch.io/slimes)，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 署名。预览图集单独准备，详见[原始文件、使用方式与授权记录](Docs/C/art-preview.md)。
-- 正式角色图片位于 [Resources/Characters](Resources/Characters/)，工程还包含 [Arial 与 Marker Felt 字体](Resources/fonts/)。仓库中未见这四张立绘和两份字体的独立来源及再分发许可记录，发布时需由素材提供者补充确认。
+- 正式四职业由 C 使用 Python/Pillow 从透明画布绘制，绘制代码由 Codex 辅助完成。[核验脚本](Tools/verify-character-art.py) 可在内存中复现战士、游侠、法师、牧师，四份 PNG 均与仓库文件逐字节一致。七件遗物通过 [RelicMenu.h](Classes/UI/BattleUI/RelicMenu.h) 的像素矩阵绘制。
+- 正式与练习战斗的草地、装饰和练习角色采用 Cup Nooble 的 [Sprout Lands Basic](https://cupnooble.itch.io/sprout-lands-asset-pack)，按 Basic 包许可用于非商业项目并署名，禁止单独分发原包。敌人动画使用 Faultbox 的 [Pocket Witch Slimes](https://faultbox.itch.io/slimes)，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用。图集仅改文件名，游戏运行时取帧和缩放。署名与许可原文保留在游戏包内。
+- 中文界面与联机输入框使用系统字体 Microsoft YaHei。发行包排除了初始模板中的 Arial、Marker Felt 和 HelloWorld 示例图片。详见[美术来源与发行清单](Docs/C/release-assets.md)。
 
 ### AI 辅助开发
 
-[冒险与界面模块 AI 使用记录](Docs/C/ai-usage.md) 列出了涉及的版本、文件与用途，包括 `BattlePrototypeScene` 的界面布局和输入、`PrototypeBattleSession` 的显示适配、`HelloWorldScene.cpp` 的原型入口、原型测试和草图工具。该记录描述的是相应开发阶段，不能据此推断其他模块的生成范围。本 README 的整理也使用了 ChatGPT。按课程要求，采用 AI 生成代码的成员需随期末材料一并提交相关对话记录。
+#### A 部分（战斗核心模块）AI 辅助使用声明
+
+本人主要负责项目战斗核心模块（Core）的开发及公共接口（Common）的设计。在开发过程中，使用 ChatGPT 辅助完成面向对象设计、部分代码编写、战斗规则梳理、编译错误排查、代码审查及项目文档编写。
+
+AI 辅助涉及的主要文件及内容如下。
+
+| 涉及文件或模块 | AI 辅助内容 |
+|---|---|
+| `Classes/Common/` | 公共接口设计、数据类型定义、类的职责划分及接口一致性检查 |
+| `BattleEngine.h/.cpp` | 战斗初始化、出牌校验、回合推进、敌人行动及胜负判定 |
+| `TurnManager.h/.cpp` | 玩家行动顺序、回合切换及多人合作回合管理 |
+| `EffectResolver.h/.cpp` | 伤害、护盾、中毒、治疗及抽牌等效果的结算逻辑 |
+| `BattleEventManager.h/.cpp` | 战斗事件处理、遗物触发条件及效果结算顺序 |
+| `CMakeLists.txt` | 构建配置调整及编译问题排查 |
+| `README.md` 及公共接口文档 | 项目说明、接口说明、战斗规则及文档结构的整理与完善 |
+
+开发过程中，本人结合课程要求和团队实际需求确定设计方案，对 AI 提供的代码和建议进行理解、审查、修改及测试，并参与各模块的接口协调与项目集成。本人对所负责模块的设计、实现及运行结果承担责任。
+
+#### B 部分（战斗内容模块）AI 辅助使用声明
+
+本人主要负责项目战斗内容模块（Content）的设计与实现，包括角色、卡牌、遗物、敌人及其行动策略的设计。在开发过程中，使用 ChatGPT 辅助进行游戏内容设计、公共接口理解、部分 C++ 代码生成、编译错误排查、测试用例编写及项目文档整理。
+
+AI 辅助涉及的主要文件及内容如下。
+
+| 涉及文件或模块 | AI 辅助内容 |
+| ---------------------------------------------------- | ----------------------------------------- |
+| `GameContentProvider.h/.cpp` | 游戏内容提供接口的实现，角色、卡牌、遗物及敌人的数据定义、注册和查询功能 |
+| `BanditBehavior.h/.cpp` | 山贼的行动循环、攻击与防御策略及目标选择逻辑 |
+| `PoisonArcherBehavior.h/.cpp` | 毒箭手的施毒、攻击、防御策略及目标选择逻辑 |
+| `BanditLeaderBehavior.h/.cpp` | 首领的阶段变化、生命值判断、单体攻击与群体攻击策略 |
+| `ExtraContent.h/.cpp` | 法师和牧师的角色设计、16种新增卡牌、4件新增遗物、职业专属机制及奖励牌池的实现 |
+| 本地测试程序 | 角色初始牌组、卡牌效果、遗物定义、敌人行动意图及目标选择等测试用例的生成与结果分析 |
+| 编译与开发环境 | UTF-8 源文件编码问题排查、编译配置及运行错误分析 |
+| `Docs/TowerExpedition_content_design.md`、`README.md` | 游戏内容设计说明、模块职责划分、规则整理及项目文档完善 |
+
+在具体开发过程中，本人根据课程要求和团队确定的公共接口，对 AI 提供的设计方案及代码进行选择、整合、修改和测试，并与其他成员共同确认卡牌效果、遗物触发条件、敌人行动策略及目标选择规则。
+
+#### C 部分（冒险与战斗界面）AI 辅助使用声明
+
+本人负责冒险流程和战斗界面的设计与实现。我参考课程演示，提出让玩家直接把手牌拖向敌人、自己或队友，并与队友商定单人和联机共用战斗界面。开发中使用 ChatGPT 和 Codex 讨论方案、生成和修改 C++ 代码与绘图脚本、排查问题及编写测试。
+
+AI 辅助涉及的主要文件及内容如下。
+
+| 涉及文件或模块 | AI 辅助内容 |
+|---|---|
+| `ChapterAdventure`、`RunState` | 分支地图、路线校验、战后选牌和遗物领取、跨战斗进度保存 |
+| `BattlePrototypeScene`、`PrototypeBattleSession` | 选角与冒险场景切换，将战斗状态转换为界面显示数据 |
+| `BattleBoard`、`BattleArt.h`、`MenuArt.h` | 单人和联机共用界面、拖放出牌、目标高亮及无效操作反馈 |
+| `RoomScene`、`BattleScene`、`BattleResultScene` 及联机冒险模块 | 在 D 的联机流程上接入角色选择、初始遗物和双方独立领奖 |
+| `RelicMenu.h`、`Tools/` | 遗物图标与选择界面、角色像素绘制、素材核验和发行包制作 |
+| `Tests/Adventure/`、`CMakeLists.txt`、`Docs/C/` | 编写章节与联机测试、调整构建配置、整理素材来源和开发记录 |
+
+在开发过程中，本人结合课程要求和实际试玩体验，对 AI 提供的方案进行比较和取舍，确定了分支地图和战后奖励的设计。针对试玩中发现的起手牌缺失、回合能量未刷新等问题，本人与队友核对战斗状态接口，并根据测试结果持续调整界面交互和冒险流程。
+
+具体文件及开发阶段见 [C 部分 AI 使用记录](Docs/C/ai-usage.md)。
+
+#### D 部分（联机与入口界面）AI 辅助使用声明
+
+本人主要负责项目联机与入口模块的开发，包括 TCP 通信、双人房间、战斗状态同步、联机战后流程和入口界面。开发过程中，使用 AI 辅助梳理联机流程、编写部分 C++ 代码和测试用例，以及排查消息同步与场景切换问题。
+
+AI 辅助涉及的主要文件及内容如下。
+
+| 涉及文件或模块 | AI 辅助内容 |
+|---|---|
+| `PacketCodec.h/.cpp` | 编写部分 TCP 长度前缀编解码代码，梳理半包和粘包的处理逻辑 |
+| `RoomProtocolHandler.h/.cpp` | 辅助实现房间消息分发、玩家身份绑定及选角和准备请求的校验 |
+| `BattleSnapshotStore.h/.cpp` | 辅助编写战斗快照的版本判断和旧快照丢弃逻辑 |
+| `BattleResultScene.h/.cpp` | 辅助梳理战后结算提示、等待队友领奖与进入下一战的场景衔接 |
+| `NetworkProtocolTests.cpp` | 辅助编写消息编解码以及 TCP 拆包、合包测试用例 |
+| `NetworkManager.h/.cpp` | 辅助编写网络工作线程的收发流程，以及断线事件向主线程的传递逻辑 |
+| `AdventureProtocolHandler.h/.cpp` | 辅助编写战后奖励请求处理、重复领取校验及房主选路的权限检查 |
+| `Docs/NetworkModule_Development.md`、`README.md`  | 整理联机模块架构、消息同步流程、构建调试记录及 AI 辅助使用说明 |
+
+开发过程中，本人根据课程要求和团队约定的接口审查、修改 AI 提供的代码与建议，结合测试核对房间状态和战斗快照的同步行为，并与队友完成联机流程的集成。
+
+本 README 的整理也使用了 ChatGPT。按课程要求，采用 AI 生成代码的成员需随期末材料一并提交相关对话记录。

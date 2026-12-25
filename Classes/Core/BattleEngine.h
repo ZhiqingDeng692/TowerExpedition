@@ -65,6 +65,12 @@ private:
         const std::vector<PlayerState>& players
     ) const;
 
+    // 刷新所有存活敌人的单体攻击目标
+    void refreshEnemyAttackTargets(
+        const std::vector<PlayerState>& players,
+        std::vector<EnemyState>& enemies
+    ) const;
+
     // 在玩家自己的回合开始时结算中毒
     void resolvePlayerPoisonAtTurnStart(PlayerState& player) const;
 

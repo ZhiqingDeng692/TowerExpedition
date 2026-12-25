@@ -228,6 +228,11 @@ ActionResult BattleEngine::startBattle(
     }
     else
     {
+        refreshEnemyAttackTargets(
+            initializedPlayers,
+            initializedEnemies
+        );
+
         state_ = BattleState(
             1,
             activePlayerId,
@@ -569,8 +574,7 @@ ActionResult BattleEngine::playCard(
         }
     }
 
-    // 12. 触发卡牌打出事件
-// 只有成功打出卡牌后才触发遗物
+    // 12. 触发卡牌打出事件  只有成功打出卡牌后才触发遗物
     BattleEvent cardPlayedEvent(
         BattleEventType::CardPlayed,
         TargetRef(TargetType::Player, playerId),
@@ -613,6 +617,7 @@ ActionResult BattleEngine::playCard(
     }
 
     // 14. 所有效果结算成功，正式更新战斗状态
+    refreshEnemyAttackTargets(players, enemies);
     state_ = BattleState(
         state_.getRound(),
         playerId,
@@ -732,6 +737,8 @@ ActionResult BattleEngine::endTurn(
         turnStartResult
     ))
     {
+        refreshEnemyAttackTargets(players, enemies);
+
         state_ = BattleState(
             state_.getRound(),
             nextPlayerId,
@@ -820,6 +827,56 @@ int BattleEngine::findLowestHpPlayer(
     return targetIndex;
 }
 
+// 刷新敌人的单体攻击目标
+void BattleEngine::refreshEnemyAttackTargets(
+    const std::vector<PlayerState>& players,
+    std::vector<EnemyState>& enemies
+) const
+{
+    int targetIndex = findLowestHpPlayer(players);
+
+    std::vector<TargetRef> targets;
+
+    if (targetIndex != -1)
+    {
+        targets.emplace_back(
+            TargetType::Player,
+            players[targetIndex].getPlayerId()
+        );
+    }
+
+    for (EnemyState& enemy : enemies)
+    {
+        // 跳过死亡敌人
+        if (enemy.getHp() <= 0)
+            continue;
+
+        const EnemyIntent& intent = enemy.getIntent();
+
+        // 跳过非攻击意图和群体攻击意图
+        if (intent.getType() != EnemyActionType::Attack ||
+            intent.getTargets().size() > 1)
+            continue;
+
+        // 保留行动类型和数值，只修改目标
+        EnemyIntent newIntent(
+            intent.getType(),
+            intent.getValue(),
+            targets
+        );
+
+        // 重新构造敌人状态
+        enemy = EnemyState(
+            enemy.getEnemyId(),
+            enemy.getEnemyTypeId(),
+            enemy.getHp(),
+            enemy.getMaxHp(),
+            enemy.getShield(),
+            enemy.getPoison(),
+            newIntent
+        );
+    }
+}
 
 // 玩家自己的回合开始时结算中毒
 void BattleEngine::resolvePlayerPoisonAtTurnStart(
@@ -1316,6 +1373,9 @@ void BattleEngine::beginNextRound(
     }
 
     // 5. 更新战斗状态，回合数加 1
+
+    refreshEnemyAttackTargets(players, enemies);
+
     state_ = BattleState(
         state_.getRound() + 1,
         activePlayerId,

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <random>
 
 
 // 结算一个效果
@@ -168,25 +169,40 @@ EffectResolveStatus EffectResolver::applyToPlayer(
 
     case EffectType::DrawCards:
     {
-        // 从抽牌堆抽取卡牌
-        // 暂时规定 vector 的末尾为抽牌堆顶部
         int cardsDrawn = 0;
 
-        while (cardsDrawn < value && !drawPile.empty())
+        while (cardsDrawn < value)
         {
-            // 取出抽牌堆顶部的卡牌
-            CardInstanceState card = drawPile.back();
+            // 如果抽牌堆为空
+            if (drawPile.empty())
+            {
+                // 两个牌堆均为空，结束本次抽牌
+                if (discardPile.empty())
+                {
+                    break;
+                }
 
+                // 将弃牌堆转移至抽牌堆
+                drawPile.swap(discardPile);
+
+                // 重新洗牌
+                static thread_local std::mt19937 randomEngine(
+                    std::random_device{}()
+                );
+
+                std::shuffle(
+                    drawPile.begin(),
+                    drawPile.end(),
+                    randomEngine
+                );
+            }
+
+            // 从抽牌堆顶部抽取一张牌
+            hand.push_back(drawPile.back());
             drawPile.pop_back();
-
-            // 将卡牌加入手牌
-            hand.push_back(card);
 
             ++cardsDrawn;
         }
-
-        // 如果抽牌堆为空，则停止抽牌
-        // 弃牌堆回收和洗牌规则暂不在这里处理
 
         break;
     }
