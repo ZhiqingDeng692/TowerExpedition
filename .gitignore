@@ -45,3 +45,6 @@ Thumbs.db
 # ==============================
 .idea/
 .vscode/
+
+# Locally downloaded art previews; source assets are not redistributed in Git.
+/Resources/LocalPreview/
