@@ -1,8 +1,8 @@
 # C 部分 AI 使用记录
 
-日期：2026 年 11 月 30 日。负责成员：C 部分成员，姓名待填写。
+负责成员：谢怡萱（2553149）。以下按开发阶段记录使用 ChatGPT 和 Codex 的情况。早期记录中的临时界面和待办事项对应当时的版本，正式版见文末。
 
-## 本次生成的代码
+## 2026 年 11 月 30 日界面原型
 
 | 文件 | 作用 |
 | --- | --- |
@@ -74,3 +74,35 @@ A 的 fb817a8 公共头文件更新来自队友，不计为 AI 生成。C 本次
 - 增加冒险流程说明并更新原有操作和接入文档。没有修改公共头文件、正式 A/B 规则或 D 的入口协议。
 
 负责人应能解释 RunState 与单场 BattleState 的生命期差异、奖励 ID 为什么包含本局编号、阶段校验如何避免跳关与重复领奖，以及页面切换为什么共用一份进度。
+
+
+## 正式章节与联机集成
+
+### 我做出的设计选择
+
+- **出牌操作**　参考老师的演示，我提出拖牌到目标身上，同时保留点击选牌方式。目标无效或能量不足时，卡牌应回手并提示原因。
+- **地图与奖励**　我提出增加分支路线，试过商店和营火后，结合课程要求决定删去这两类节点。正式章节保留四层、11 个战斗节点，采用 B 提出的开局和前两战遗物选择方案。
+- **单人和联机**　我和队友确定共用战斗界面。D 负责网络及房间框架，C 参与界面接入和联机奖励整合。我也与 A 核对了角色初始配置、当前生命值及开战时的状态传递。
+- **视觉与试玩**　我选择温馨的动物像素风格，要求用装备区分战士和游侠。试玩时反馈了窗口过小、缺少起手牌、换轮能量未恢复等问题。
+
+### AI 参与的实现与验证
+
+在上述需求和队友提供的接口基础上，Codex 生成、改写了下列代码，执行编译和测试，并根据反馈调整实现。下表只说明 C 参与的改动，不代表同一文件中队友的全部工作。
+
+| 文件或模块 | 具体内容 |
+|---|---|
+| `Classes/Adventure/ChapterAdventure.*`、`RunState.*`、`Classes/Common/ChapterRelics.h` | 构建章节路线、读取职业卡池、校验奖励编号与候选项，跨战斗保留生命、牌组和遗物 |
+| `Classes/AppDelegate.cpp`、`Classes/Scenes/BattlePrototypeScene.*`、`Classes/UI/BattleUI/` | 窗口适配、选角、地图、手牌交互、快照显示、结算和遗物菜单 |
+| `Classes/Core/BattleEngine.*` 中参与联调的部分 | 协助排查开局发牌、换轮手牌及能量刷新，配合 A 的战斗接口进行集成 |
+| `Classes/Scenes/` 中的 RoomScene、BattleScene、BattleResultScene，`Classes/Adventure/MultiplayerRunCoordinator.*` | 复用战斗界面、同步初始遗物、按玩家分别保存奖励，双方完成后由房主选路 |
+| `Classes/Network/` 中的 RoomManager、RoomState、RoomStateCodec、RoomProtocolHandler、AdventureActionCodec、AdventureStateCodec、AdventureSessionController、AdventureProtocolHandler | 在 D 的协议基础上补充遗物字段、消息编解码和候选校验 |
+| `Tools/verify-character-art.py`、`Resources/Characters/`、`RelicMenu.h` | 用 Pillow 绘制并核验四个职业的 PNG，用像素矩阵绘制七件遗物。第三方场景与敌人图集另见[美术来源](release-assets.md) |
+| `CMakeLists.txt`、`Tests/Adventure/`、`Tools/package-win32.py`、`README.md` | 调整构建目标，编写并运行测试，核查发行包资源和依赖，整理项目说明 |
+
+### 可核查的开发记录
+
+- [7d207fe](https://github.com/ZhiqingDeng692/TowerExpedition/commit/7d207fe) 涉及早期地图、手牌刷新、战士和游侠图像。
+- [1ef2e5d](https://github.com/ZhiqingDeng692/TowerExpedition/commit/1ef2e5d) 统一战斗界面，确定四层战斗路线。
+- [9d5e9a3](https://github.com/ZhiqingDeng692/TowerExpedition/commit/9d5e9a3) 接入法师、牧师、遗物及联机奖励。测试用例检查了错误楼层的遗物不会导致提前加牌，重复领取同一份奖励会被拒绝。
+
+本记录用于定位代码及说明使用范围。课程要求的相关原始对话随期末材料另行提交。
