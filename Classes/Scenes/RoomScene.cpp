@@ -16,7 +16,7 @@ using namespace menuArt;
 
 namespace
 {
-constexpr const char* FontPath = "fonts/arial.ttf";
+constexpr const char* RoomFontName = "Microsoft YaHei";
 constexpr std::uint16_t DefaultPort = 34567;
 
 std::string playerLine(const std::string& prefix, const RoomPlayerSnapshot* player,
@@ -122,10 +122,10 @@ ui::EditBox* RoomScene::createInput(
     outline(field, size.width, size.height, Color3B(185, 202, 162));
     auto edit = ui::EditBox::create(size, ui::Scale9Sprite::create());
     edit->setPosition(position);
-    edit->setFontName(FontPath);
+    edit->setFontName(RoomFontName);
     edit->setFontSize(20);
     edit->setFontColor(kText);
-    edit->setPlaceholderFontName(FontPath);
+    edit->setPlaceholderFontName(RoomFontName);
     edit->setPlaceholderFontSize(13);
     edit->setPlaceHolder(placeholder.c_str());
     edit->setText(value.c_str());
